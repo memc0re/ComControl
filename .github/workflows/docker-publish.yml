@@ -115,6 +115,11 @@ jobs:
           images: ${{ needs.verify.outputs.image }}
           tags: |
             type=semver,pattern={{version}}
+          # GitHub's license detection reports only "GPL-3.0".
+          labels: |
+            org.opencontainers.image.licenses=GPL-3.0-or-later
+          annotations: |
+            org.opencontainers.image.licenses=GPL-3.0-or-later
 
       # Releases are rare, so a build cache would mostly be evicted before it is
       # used again; the image is always built from scratch.
@@ -203,6 +208,8 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+          annotations: |
+            org.opencontainers.image.licenses=GPL-3.0-or-later
 
       # `docker buildx imagetools` works with the runner's preinstalled Buildx;
       # no BuildKit builder is needed for this job.
@@ -215,6 +222,11 @@ jobs:
           ANNOTATIONS: ${{ steps.meta.outputs.annotations }}
         run: |
           set -euo pipefail
+          licenses="$(grep -c '^index:org.opencontainers.image.licenses=' <<< "$ANNOTATIONS" || true)"
+          if [ "$licenses" != 1 ] || ! grep -qx 'index:org.opencontainers.image.licenses=GPL-3.0-or-later' <<< "$ANNOTATIONS"; then
+            echo "::error::expected exactly one license annotation GPL-3.0-or-later"
+            exit 1
+          fi
           args=()
           while IFS= read -r tag; do
             if [ -n "$tag" ]; then args+=(-t "$tag"); fi
