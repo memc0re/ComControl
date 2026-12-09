@@ -18,7 +18,10 @@ The lock files are generated with pip-tools from `pyproject.toml`:
 ```sh
 .venv/bin/pip-compile --generate-hashes --strip-extras --no-emit-index-url -o requirements.lock pyproject.toml
 .venv/bin/pip-compile --generate-hashes --strip-extras --no-emit-index-url --extra dev -o requirements-dev.lock pyproject.toml
+.venv/bin/pip-compile --generate-hashes --strip-extras --no-emit-index-url --allow-unsafe --only-build-deps --all-build-deps -o requirements-build.lock pyproject.toml
 ```
+
+`requirements-build.lock` pins the build backend (setuptools); the Docker image and the release workflow install it with `--require-hashes` and build the package with `--no-build-isolation`.
 
 ## Running
 

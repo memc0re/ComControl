@@ -34,6 +34,13 @@ docker compose logs -f
 
 The workflow `.github/workflows/docker-publish.yml` in the GitHub repository [memc0re/ComControl](https://github.com/memc0re/ComControl) builds the image from the `Dockerfile` and pushes it to the GitHub Container Registry when a release is published. Release tags must be semantic versions (e.g. `v0.2.0`); the image then gets the tags `0.2.0`, `0.2` and `latest` (pre-releases do not move `latest`).
 
+Before an image is pushed, the workflow
+- checks that the release tag matches the version in `backend/pyproject.toml` and `frontend/package.json` (bump both before tagging, e.g. tag `v0.2.0` needs version `0.2.0` in both files),
+- runs the backend tests and the frontend checks,
+- builds each platform natively (amd64, arm64) with provenance attestation and SBOM, and starts the image in simulator mode as a smoke test (health endpoint and web UI).
+
+The version tags and `latest` are only set after all of this has passed.
+
 - Until the first release is published, no image exists; build locally (see below).
 - If the package is private on GitHub, log in first: `docker login ghcr.io` with a personal access token that has `read:packages`.
 - To pin a version instead of following `latest`, change the `image:` line in `compose.yaml`, e.g. to `ghcr.io/memc0re/comcontrol:0.2`.

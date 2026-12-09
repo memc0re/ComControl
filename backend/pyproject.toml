@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "comcontrol"
-version = "0.1.0"
+version = "0.1.1"
 description = "ComControl backend (Corsair Commander PRO fan control)"
 requires-python = ">=3.11"
 license = "GPL-3.0-or-later"

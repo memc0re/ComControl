@@ -14,19 +14,25 @@ FROM python:3.13.18-slim-trixie@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_ROOT_USER_ACTION=ignore
 WORKDIR /app
 COPY backend/requirements.lock ./
 RUN pip install --require-hashes -r requirements.lock
-COPY backend/pyproject.toml ./
+# The build backend comes from a hash-locked file as well (no unpinned download
+# through build isolation) and is removed again after building the package.
+COPY backend/requirements-build.lock backend/pyproject.toml ./
 COPY backend/src ./src
-RUN pip install --no-deps . && rm -rf src pyproject.toml requirements.lock
+RUN pip install --require-hashes -r requirements-build.lock \
+    && pip install --no-deps --no-build-isolation . \
+    && pip uninstall -y setuptools \
+    && rm -rf src build pyproject.toml requirements.lock requirements-build.lock
 COPY --from=ui /src/frontend/build /app/static
 COPY LICENSE README.md /app/
 
 # Unprivileged user; access to the controller is granted by adding the host
 # group that owns its hidraw node (see compose.yaml).
-RUN useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin comcontrol \
+RUN useradd --uid 10001 --no-create-home --no-log-init --home-dir /data --shell /usr/sbin/nologin comcontrol \
     && mkdir /data && chown comcontrol: /data
 USER comcontrol
 
