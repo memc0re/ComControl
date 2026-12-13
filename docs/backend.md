@@ -48,6 +48,7 @@ On the first login use `admin` / `admin` and change the password immediately. Th
 | `COMCONTROL_USB_PATH` | – | Optional initial USB port path; used only while no device has been assigned. The serial number of the controller found there is then stored. Later changes go through the web UI (`/device/assign`). |
 | `COMCONTROL_SIMULATE` | – | Simulator preset: `empty`, `minimal`, `gaps`, `full`. |
 | `COMCONTROL_STATIC_DIR` | – | Built web UI to serve. |
+| `COMCONTROL_SYSFS_DIR` | `/sys` | Where the CPU/system temperature of the host is read (used by the tests). Does not affect the search for the controller. |
 | `COMCONTROL_ALLOWED_ORIGINS` | – | Extra origins for state-changing requests, comma separated (e.g. `http://localhost:5173` for the Vite dev server). |
 | `COMCONTROL_ALLOWED_HOSTS` | – | If set, requests with another `Host` header are rejected (protection against DNS rebinding). Recommended for LAN use. |
 | `COMCONTROL_RAW_LOG` | off | Log raw HID frames at debug level (`--log-level debug`). Frames contain no credentials. |
@@ -61,6 +62,7 @@ Forwarded headers (`X-Forwarded-For`, …) are never trusted.
 - A controller without a usable serial number is assigned by its USB port. If it is no longer there, the only attached Commander PRO is used at any port, provided it has no serial number either; the new port is stored. Such devices cannot be told apart, so a replacement is used without asking – also when two were attached and the assigned one is removed. With several controllers attached, only the one at the stored port is used. The UI marks this restriction permanently. A device with a serial number is always rejected as a different device.
 - An assignment by USB port from an older version or from `COMCONTROL_USB_PATH` is replaced by the serial number on the first successful connection.
 - Connection problems are reported with a stable code in `GET /api/v1/device` (`device_not_assigned`, `device_not_found`, `device_serial_duplicate`, `kernel_driver_conflict`, `permission_denied`, `device_busy`, `device_io_error`, `hardware_timeout`, …). A conflict is reported, never forced.
+- The temperature of the machine running the backend is read from sysfs every 5 seconds, separately from the controller, and is display only (no history, alarm or control). The first match is used: a CPU sensor in hwmon (`coretemp`, `k10temp`, `zenpower`, `cpu_thermal`), a CPU thermal zone (`cpu-thermal`, `cpu_thermal`, `x86_pkg_temp`), the system temperature (`acpitz`). Values of other hwmon devices are never read, because that can send commands to the device. In simulation mode it is still the real value and is marked as such.
 - All device I/O runs on one worker thread with time limits; the HTTP event loop never waits on USB without a limit. Browsers read only the cached state.
 - A hardware error never switches to simulated values.
 
@@ -89,7 +91,7 @@ The OpenAPI document is served at `/api/v1/openapi.json` (interactive docs at `/
 | `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` | Session handling |
 | `POST /auth/password` | Change the administrator password |
 | `GET /device`, `GET /device/candidates`, `POST /device/assign` | Controller information, diagnostics, reassignment |
-| `GET /state` | Cached live state |
+| `GET /state` | Cached live state, including the host temperature (`null` if there is none) |
 | `GET /config` | Configuration and revision |
 | `PUT /fans/{id}` | Name, usage, maximum RPM, DC start threshold |
 | `POST /fans/{id}/apply` | Apply fan mode and fixed power or curve |

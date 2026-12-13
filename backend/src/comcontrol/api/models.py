@@ -145,6 +145,15 @@ class RailState(BaseModel):
     measurement: Measurement
 
 
+class HostTemperature(BaseModel):
+    """Of the machine running the backend; never simulated."""
+
+    kind: Literal["cpu", "system"]
+    source: str
+    value_c: float
+    measured_at: str
+
+
 class LiveStateResponse(BaseModel):
     simulated: bool
     connection: Literal["connected", "disconnected"]
@@ -156,6 +165,7 @@ class LiveStateResponse(BaseModel):
     sensors: list[SensorState]
     fans: list[FanState]
     rails: list[RailState]
+    host_temperature: HostTemperature | None  # None = no sensor or no current value
 
 
 # --- configuration ----------------------------------------------------------

@@ -59,7 +59,7 @@
 {#if !live}
 	<p class="text-muted-foreground">{t('app.loading')}</p>
 {:else}
-	<div class="grid gap-4 md:grid-cols-3">
+	<div class="grid gap-4 {live.host_temperature ? 'md:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3'}">
 		<Card.Root>
 			<Card.Header><Card.Title>{t('dash.device')}</Card.Title></Card.Header>
 			<Card.Content class="space-y-1 text-sm">
@@ -106,6 +106,20 @@
 				</dl>
 			</Card.Content>
 		</Card.Root>
+
+		{#if live.host_temperature}
+			<Card.Root data-testid="host-temperature">
+				<Card.Header><Card.Title>{t('dash.host')}</Card.Title></Card.Header>
+				<Card.Content class="space-y-1 text-sm">
+					<p>{t(`dash.host.${live.host_temperature.kind}`)}</p>
+					<p class="text-3xl font-semibold tabular-nums">{i18n.number(live.host_temperature.value_c, 1)} °C</p>
+					<p class="text-muted-foreground text-xs">
+						{t('dash.hostSensor', { s: live.host_temperature.source })}
+						{#if live.simulated}({t('dash.hostNotSimulated')}){/if}
+					</p>
+				</Card.Content>
+			</Card.Root>
+		{/if}
 	</div>
 
 	{#if noneExpected}

@@ -34,6 +34,22 @@ test('dashboard shows live simulated values that update', async ({ page }) => {
 	await expect(page.getByText('+3.3 V')).toHaveCount(0);
 });
 
+test('the host temperature is shown only if there is one', async ({ page }) => {
+	await login(page);
+	await setLanguage(page, 'en');
+	const card = page.getByTestId('host-temperature');
+	await expect(card).toContainText('CPU temperature');
+	await expect(card).toContainText('48.3 °C');
+	await expect(card).toContainText('not simulated');
+	await page.route('**/api/v1/state', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, json: { ...(await response.json()), host_temperature: null } });
+	});
+	await expect(card).toHaveCount(0, { timeout: 12_000 });
+	await expect(page.getByTestId('connection')).toContainText('Connected');
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('a mode stored in the controller does not make an empty connector look populated', async ({ page }) => {
 	await login(page);
 	await setLanguage(page, 'en');

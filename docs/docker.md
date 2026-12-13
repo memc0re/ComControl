@@ -88,6 +88,15 @@ Open `http://<host>:8080`, log in with `admin` / `admin` on the first start and 
 - The rule needs the hidraw major number, which `deploy/comcontrol-compose` reads from `/proc/devices` on every call. A rule for all character devices would avoid this, but would also open every world-accessible device of the host to the container.
 - The controller is identified by its USB serial number from sysfs; the backend opens nothing else. The device node is locked with `flock`, so a `commander-probe` on the host cannot talk to the controller at the same time.
 
+## Host temperature
+
+The dashboard shows the CPU or system temperature of the host if there is a sensor, and nothing otherwise. The container reads it from `/sys`, which Docker mounts read-only by default; no extra mount, device or privilege is needed.
+
+- In an LXC container (e.g. on Proxmox VE) the kernel is shared, so it is the temperature of the physical host.
+- A virtual machine usually has no such sensor; nothing is shown.
+
+To check what is available: `grep . /sys/class/hwmon/hwmon*/name /sys/class/thermal/thermal_zone*/type`.
+
 ## Data
 
 All persistent data (database with configuration, history, alarms, fail-safe state and the administrator account) lives in the volume `comcontrol-data` mounted at `/data`. Keep the volume when updating:
@@ -105,4 +114,4 @@ The image has a health check on `/api/v1/health`. It reports a reachable backend
 
 ## Verification status
 
-On the development setup (one PWM fan, one sensor) the locally built container passed the hardware acceptance test (`COMCONTROL_HW_BASE_URL=http://127.0.0.1:8080 npm run test:hardware` against a fresh volume with the controller assigned): live values in the UI, 5-second updates, fixed power and curve changes. Data persisted across container re-creation (changed password kept, stored settings re-applied on start). With an outdated major number the container reported `permission_denied`; `deploy/comcontrol-compose` recreated it and access was granted again (simulated by a wrong number, not by a reboot). Moving the controller to another USB port while the container was running was verified with the real controller: the loss was reported within one poll, and the controller was found at the new port without a restart or reassignment. **Not verified** in the container: the systemd service across a real reboot, the fail-safe reaction after a reconnect, resume from standby.
+On the development setup (one PWM fan, one sensor) the locally built container passed the hardware acceptance test (`COMCONTROL_HW_BASE_URL=http://127.0.0.1:8080 npm run test:hardware` against a fresh volume with the controller assigned): live values in the UI, 5-second updates, fixed power and curve changes. Data persisted across container re-creation (changed password kept, stored settings re-applied on start). With an outdated major number the container reported `permission_denied`; `deploy/comcontrol-compose` recreated it and access was granted again (simulated by a wrong number, not by a reboot). Moving the controller to another USB port while the container was running was verified with the real controller: the loss was reported within one poll, and the controller was found at the new port without a restart or reassignment. The host temperature was verified in a container on an AMD PC (`k10temp`), but **not** on a Raspberry Pi or in an LXC container. **Not verified** in the container: the systemd service across a real reboot, the fail-safe reaction after a reconnect, resume from standby.

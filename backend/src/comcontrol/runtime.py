@@ -27,6 +27,7 @@ from .hardware.adapter import (
     HidrawConnector,
 )
 from .hardware.worker import HardwareTimeout, HardwareWorker
+from .host_temperature import HostTemperature, read_host_temperature
 from .live import LiveState, MinuteAggregator, purge_history, source_values
 from .safety import Safety
 from .settings import Settings
@@ -89,6 +90,9 @@ class Runtime:
         self.wall = wall
         self.safety = Safety(self)
         self._task: asyncio.Task | None = None
+        self._host_task: asyncio.Task | None = None
+        # latest value with its monotonic and UTC time; None = no sensor
+        self._host_temperature: tuple[HostTemperature, float, datetime] | None = None
         self._last_purge = 0.0
 
     @property
@@ -101,12 +105,15 @@ class Runtime:
         log.info("backend started (%s)", "SIMULATION" if self.simulated else "hardware")
         if background:
             self._task = asyncio.create_task(self._loop(), name="comcontrol-poll")
+            self._host_task = asyncio.create_task(self._host_loop(), name="comcontrol-host-temperature")
 
     async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
+        for task in (self._task, self._host_task):
+            if task is None:
+                continue
+            task.cancel()
             try:
-                await self._task
+                await task
             except asyncio.CancelledError:
                 pass
         try:
@@ -130,6 +137,27 @@ class Runtime:
                 next_tick = self.mono()
                 delay = 0
             await asyncio.sleep(delay)
+
+    # --- host temperature (display only) --------------------------------------
+    async def _host_loop(self) -> None:
+        """Separate from the poll loop: a hanging sensor must not delay it."""
+        while True:
+            try:
+                await self.update_host_temperature()
+            except Exception:  # never let the loop die
+                log.exception("reading the host temperature failed")
+            await asyncio.sleep(self.settings.poll_interval)
+
+    async def update_host_temperature(self) -> None:
+        value = await asyncio.to_thread(read_host_temperature, self.settings.sysfs_dir)
+        self._host_temperature = None if value is None else (value, self.mono(), self.wall())
+
+    def host_temperature(self) -> tuple[HostTemperature, datetime] | None:
+        """Latest cached value, None if there is none or it is outdated."""
+        if self._host_temperature is None:
+            return None
+        value, mono, at = self._host_temperature
+        return None if self.mono() - mono > self.settings.stale_after else (value, at)
 
     # --- one poll cycle -----------------------------------------------------
     async def tick(self) -> None:

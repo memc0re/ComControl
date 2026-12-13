@@ -55,6 +55,14 @@ export interface FanState {
 	failsafe: Failsafe | null;
 }
 
+/** Of the machine running the backend; never simulated. */
+export interface HostTemperature {
+	kind: 'cpu' | 'system';
+	source: string;
+	value_c: number;
+	measured_at: string;
+}
+
 export interface LiveState {
 	simulated: boolean;
 	connection: 'connected' | 'disconnected';
@@ -66,6 +74,8 @@ export interface LiveState {
 	sensors: SensorState[];
 	fans: FanState[];
 	rails: { id: string; measurement: Measurement }[];
+	/** null = no sensor available or no current value */
+	host_temperature: HostTemperature | null;
 }
 
 export interface CurvePoint {

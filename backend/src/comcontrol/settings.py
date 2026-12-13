@@ -26,6 +26,8 @@ class Settings:
     # yet.  The serial number of the device found there becomes the assignment.
     usb_path: str | None = None
     static_dir: Path | None = None
+    # Where the CPU/system temperature of the host is read.
+    sysfs_dir: Path = Path("/sys")
     # Extra origins allowed for state-changing requests (e.g. Vite dev server).
     allowed_origins: list[str] = field(default_factory=list)
     # If set, requests with another Host header are rejected (DNS rebinding).
@@ -55,6 +57,8 @@ class Settings:
         s.usb_path = e.get("COMCONTROL_USB_PATH") or None
         if v := e.get("COMCONTROL_STATIC_DIR"):
             s.static_dir = Path(v)
+        if v := e.get("COMCONTROL_SYSFS_DIR"):
+            s.sysfs_dir = Path(v)
         s.allowed_origins = _list(e.get("COMCONTROL_ALLOWED_ORIGINS"))
         s.allowed_hosts = _list(e.get("COMCONTROL_ALLOWED_HOSTS"))
         s.raw_log = _bool(e.get("COMCONTROL_RAW_LOG"))

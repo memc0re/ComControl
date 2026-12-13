@@ -27,7 +27,7 @@ class FakeClock:
 
 
 def test_settings(data_dir: Path, **overrides) -> Settings:
-    s = Settings(data_dir=data_dir, simulate="minimal")
+    s = Settings(data_dir=data_dir, simulate="minimal", sysfs_dir=data_dir / "no-sysfs")
     # cheap hashing keeps the suite fast; production uses the defaults
     s.argon2_time_cost, s.argon2_memory_kib, s.argon2_parallelism = 1, 1024, 1
     for k, v in overrides.items():
@@ -91,6 +91,7 @@ def make_env(tmp_path: Path, preset: str = "minimal", **overrides) -> Iterator[E
     rt.mono = clock
     # no background polling: tests drive poll cycles explicitly via env.tick()
     rt._loop = _no_loop  # type: ignore[method-assign]
+    rt._host_loop = _no_loop  # type: ignore[method-assign]
     with TestClient(app, base_url="http://testserver") as client:
         env = Env(client, rt, sim, clock)
         yield env

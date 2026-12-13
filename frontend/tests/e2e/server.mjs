@@ -2,7 +2,7 @@
 // end-to-end tests: simulation mode by default, the real controller only if
 // COMCONTROL_HW_USB_PATH is set (hardware acceptance, playwright.hardware.config.ts).
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -19,7 +19,15 @@ if (hwPath) {
 	env.COMCONTROL_USB_PATH = hwPath;
 	delete env.COMCONTROL_SIMULATE;
 }
-else delete env.COMCONTROL_USB_PATH;
+else {
+	delete env.COMCONTROL_USB_PATH;
+	// A fixed CPU sensor, so that the tests do not depend on this machine.
+	const chip = join(dataDir, 'sysfs/class/hwmon/hwmon0');
+	mkdirSync(chip, { recursive: true });
+	writeFileSync(join(chip, 'name'), 'cpu_thermal\n');
+	writeFileSync(join(chip, 'temp1_input'), '48312\n');
+	env.COMCONTROL_SYSFS_DIR = join(dataDir, 'sysfs');
+}
 
 const child = spawn(
 	server,

@@ -309,6 +309,7 @@ def state(_: SessionDep, rt: RuntimeDep) -> m.LiveStateResponse:
         for i, name in enumerate(("12v", "5v", "3v3"))
     ]
     age = live.inventory_age(now)
+    host = rt.host_temperature()
     return m.LiveStateResponse(
         simulated=rt.simulated, connection=rt.connection.state,  # type: ignore[arg-type]
         connection_error=rt.connection.error_code,
@@ -316,6 +317,9 @@ def state(_: SessionDep, rt: RuntimeDep) -> m.LiveStateResponse:
         stale_after_s=rt.settings.stale_after,
         active_alarms=counts["active"] or 0, unacknowledged_alarms=counts["unack"] or 0,
         sensors=sensors, fans=fans, rails=rails,
+        host_temperature=m.HostTemperature(
+            kind=host[0].kind, source=host[0].source, value_c=host[0].value_c, measured_at=iso(host[1]),
+        ) if host else None,
     )
 
 
