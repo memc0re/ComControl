@@ -3,7 +3,7 @@
 `HardwareAdapter` is synchronous and must only be used from the single
 hardware worker thread (see `worker.py`).  It works with any `Connector`:
 
-* `HidrawConnector` – the real Commander PRO at a configured USB port path,
+* `HidrawConnector` – the real Commander PRO at the assigned serial number,
 * `SimulatorConnector` – the byte-level simulator, only when explicitly chosen.
 
 There is no fallback from one to the other: a hardware error is reported as
@@ -22,11 +22,13 @@ from ..commander.device import CommanderPro, LoggingTransport
 from ..commander.hidraw import (
     DeviceBusyError,
     DeviceEntry,
+    DeviceIdentity,
     HidrawTransport,
     PermissionDeniedError,
     TransportError,
     find_devices,
     kernel_driver,
+    shares_serial,
 )
 from ..commander.protocol import DeviceStatusError, FanMode, ProtocolError
 from .simulator import SimulatedCommander
@@ -58,40 +60,65 @@ class Connector(Protocol):
     simulated: bool
 
     @property
-    def usb_path(self) -> str | None: ...
+    def usb_path(self) -> str | None: ...   # of the device opened last
+    @property
+    def serial(self) -> str | None: ...
     def open(self) -> ClosableTransport: ...
 
 
 class HidrawConnector:
-    """Opens only `1b1c:0c10` at exactly the configured USB port path."""
+    """Opens only the assigned `1b1c:0c10`, found by its USB serial number.
+
+    The USB port and the hidraw number may change.  Another Commander PRO is
+    never used instead, it is only reported as a candidate.
+    """
 
     simulated = False
 
-    def __init__(self, usb_path: str | None, timeout: float = 1.0) -> None:
-        self._usb_path = usb_path
+    def __init__(self, identity: DeviceIdentity | None, timeout: float = 1.0) -> None:
+        self.identity = identity
         self.timeout = timeout
+        self._entry: DeviceEntry | None = None
 
     @property
     def usb_path(self) -> str | None:
-        return self._usb_path
+        return self._entry.usb_path if self._entry else None
 
-    def open(self) -> ClosableTransport:
+    @property
+    def serial(self) -> str | None:
+        return self._entry.serial if self._entry else None
+
+    def _select(self) -> DeviceEntry:
+        identity = self.identity
         found = find_devices()
-        if not self._usb_path:
-            raise ConnectError(
-                "device_not_assigned",
-                "no USB port path assigned",
-                candidates=[d.usb_path for d in found],
-            )
-        matches = [d for d in found if d.usb_path == self._usb_path]
+        candidates = [{"usb_path": d.usb_path, "serial": d.serial} for d in found]
+        if identity is None:
+            raise ConnectError("device_not_assigned", "no controller assigned", candidates=candidates)
+        if identity.serial is not None:
+            matches = [d for d in found if d.serial == identity.serial]
+        else:
+            matches = [d for d in found if d.usb_path == identity.usb_path]
+            if identity.path_only:
+                # Assigned as a device without serial number: one that has a
+                # serial number is a different device.
+                matches = [d for d in matches if d.serial is None]
         if not matches:
             raise ConnectError(
                 "device_not_found",
-                f"no Commander PRO at USB path {self._usb_path}",
-                usb_path=self._usb_path,
-                candidates=[d.usb_path for d in found],
+                f"no Commander PRO with {identity}",
+                serial=identity.serial, usb_path=identity.usb_path, candidates=candidates,
             )
-        entry: DeviceEntry = matches[0]
+        if shares_serial(matches[0], found):
+            raise ConnectError(
+                "device_serial_duplicate",
+                f"several Commander PRO report serial number {matches[0].serial}",
+                serial=matches[0].serial, candidates=candidates,
+            )
+        return matches[0]
+
+    def open(self) -> ClosableTransport:
+        self._entry = None
+        entry = self._select()
         driver = kernel_driver(entry)
         if driver == "corsair-cpro":
             raise ConnectError(
@@ -100,13 +127,15 @@ class HidrawConnector:
                 driver=driver,
             )
         try:
-            return HidrawTransport(entry, timeout=self.timeout)
+            transport = HidrawTransport(entry, timeout=self.timeout)
         except PermissionDeniedError as exc:
             raise ConnectError("permission_denied", str(exc), node=entry.node) from exc
         except DeviceBusyError as exc:
             raise ConnectError("device_busy", str(exc), node=entry.node) from exc
         except TransportError as exc:
             raise ConnectError("device_open_failed", str(exc), node=entry.node) from exc
+        self._entry = entry
+        return transport
 
 
 class SimulatorConnector:
@@ -117,6 +146,10 @@ class SimulatorConnector:
 
     @property
     def usb_path(self) -> str | None:
+        return "simulated"
+
+    @property
+    def serial(self) -> str | None:
         return "simulated"
 
     def open(self) -> ClosableTransport:
@@ -136,6 +169,7 @@ class DeviceInfo:
     firmware: str
     bootloader: str
     usb_path: str | None
+    serial: str | None
 
 
 @dataclass
@@ -220,8 +254,11 @@ class HardwareAdapter:
         except ProtocolError as exc:
             self.disconnect()
             raise ConnectError("invalid_response", str(exc)) from exc
-        self.info = DeviceInfo(".".join(map(str, fw)), ".".join(map(str, bl)), self.connector.usb_path)
-        log.info("controller initialised at %s, firmware %s", self.info.usb_path, self.info.firmware)
+        self.info = DeviceInfo(
+            ".".join(map(str, fw)), ".".join(map(str, bl)), self.connector.usb_path, self.connector.serial
+        )
+        log.info("controller %s initialised at %s, firmware %s",
+                 self.info.serial or "without serial number", self.info.usb_path, self.info.firmware)
         return self.info
 
     def disconnect(self) -> None:

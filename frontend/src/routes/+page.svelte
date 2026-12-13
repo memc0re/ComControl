@@ -73,7 +73,11 @@
 				</p>
 				{#if device}
 					<p>{t('dash.firmware')}: {device.firmware ?? '–'}</p>
+					<p>{t('dash.serial')}: {device.serial ?? device.assigned_serial ?? '–'}</p>
 					<p>{t('dash.usbPath')}: {device.usb_path ?? '–'}</p>
+					{#if device.assigned_usb_path}
+						<p data-testid="assigned-by-port">{t('set.assignedByPort', { path: device.assigned_usb_path })}</p>
+					{/if}
 				{/if}
 			</Card.Content>
 		</Card.Root>

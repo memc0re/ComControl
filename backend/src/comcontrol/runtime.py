@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
+from .commander.hidraw import DeviceEntry, DeviceIdentity, find_devices, shares_serial
 from .config_store import ConfigStore, FanConfig, RevisionConflict, SensorConfig
 from .curves import CurveError, effective_curve
 from .db import Database, utc_now
@@ -21,6 +22,7 @@ from .hardware.adapter import (
     CommandOutcome,
     ConnectError,
     ConnectionLost,
+    DeviceInfo,
     HardwareAdapter,
     HidrawConnector,
 )
@@ -52,6 +54,7 @@ class Connection:
     firmware: str | None = None
     bootloader: str | None = None
     usb_path: str | None = None
+    serial: str | None = None
     connects: int = 0  # successful connections in this process
 
 
@@ -80,7 +83,7 @@ class Runtime:
         self.worker = HardwareWorker()
         self.live = LiveState()
         self.aggregator = MinuteAggregator(db)
-        self.connection = Connection(usb_path=adapter.connector.usb_path)
+        self.connection = Connection()
         self.config_lock = asyncio.Lock()
         self.mono = mono
         self.wall = wall
@@ -167,9 +170,28 @@ class Runtime:
         c = self.connection
         c.state, c.error_code, c.error_message, c.error_details = "connected", None, None, {}
         c.since, c.firmware, c.bootloader, c.usb_path = self.wall(), info.firmware, info.bootloader, info.usb_path
+        c.serial = info.serial
         c.connects += 1
-        self.db.add_event("device_connected", usb_path=info.usb_path, firmware=info.firmware)
+        self.db.add_event("device_connected", serial=info.serial, usb_path=info.usb_path, firmware=info.firmware)
+        self._settle_identity(info)
         return True
+
+    def _settle_identity(self, info: DeviceInfo) -> None:
+        """Replace a provisional path assignment by the serial number found there."""
+        connector = self.adapter.connector
+        stored = self.store.device_identity()
+        if not isinstance(connector, HidrawConnector) or stored is None:
+            return
+        if stored.serial is not None or stored.path_only or stored.usb_path != info.usb_path:
+            return
+        if info.serial is not None:
+            identity = DeviceIdentity(serial=info.serial)
+        else:
+            identity = DeviceIdentity(usb_path=info.usb_path, path_only=True)
+        self.store.set_device_identity(identity, None)
+        connector.identity = identity
+        self.db.add_event("device_identity_stored", serial=info.serial, usb_path=info.usb_path)
+        log.info("controller at USB path %s is now identified by %s", info.usb_path, identity)
 
     def _set_disconnected(self, code: str, message: str, details: dict) -> None:
         c = self.connection
@@ -401,25 +423,43 @@ class Runtime:
         async with self.config_lock:
             return await self.safety.release()
 
-    async def assign_device(self, usb_path: str, revision: int) -> int:
-        """Explicit (re)assignment of the controller by USB port path."""
+    async def assign_device(self, usb_path: str, serial: str | None, revision: int) -> int:
+        """Explicit (re)assignment to an attached controller.
+
+        The caller names the device as it was listed; if something else is
+        attached there now, nothing is assigned.
+        """
         if self.simulated:
             raise ControlError("simulation_active", status=409)
         async with self.config_lock:
-            rev = self.store.set_device_usb_path(usb_path, revision)
+            found = await self._find_devices()
+            entry = next((d for d in found if d.usb_path == usb_path and d.serial == serial), None)
+            if entry is None:
+                raise ControlError("device_changed", status=409)
+            if shares_serial(entry, found):
+                raise ControlError("device_serial_duplicate", status=409)
+            if entry.serial is not None:
+                identity = DeviceIdentity(serial=entry.serial)
+            else:
+                identity = DeviceIdentity(usb_path=entry.usb_path, path_only=True)
             connector = self.adapter.connector
             assert isinstance(connector, HidrawConnector)
+            rev = self.store.set_device_identity(identity, revision)
+            connector.identity = identity
             await self.worker.run(self.adapter.disconnect, timeout=self.settings.hardware_timeout)
-            connector._usb_path = usb_path
-            self.connection = Connection(usb_path=usb_path, connects=max(1, self.connection.connects))
+            self.connection = Connection(connects=max(1, self.connection.connects))
             self.live = LiveState()
-            self.db.add_event("device_assigned", usb_path=usb_path)
-            log.info("controller assigned to USB path %s", usb_path)
+            self.db.add_event("device_assigned", serial=entry.serial, usb_path=entry.usb_path)
+            log.info("controller assigned by %s", identity)
         return rev
 
-    async def list_candidates(self) -> list[str]:
-        if self.simulated:
-            return ["simulated"]
-        from .commander.hidraw import find_devices  # sysfs only, opens nothing
+    async def _find_devices(self) -> list[DeviceEntry]:
+        # sysfs only, opens nothing
+        return await self.worker.run(find_devices, timeout=self.settings.hardware_timeout)
 
-        return [d.usb_path for d in await self.worker.run(find_devices, timeout=self.settings.hardware_timeout)]
+    async def list_candidates(self) -> list[tuple[DeviceEntry, bool]]:
+        """Attached controllers, each with a flag for a duplicate serial number."""
+        if self.simulated:
+            return []
+        found = await self._find_devices()
+        return [(d, shares_serial(d, found)) for d in found]

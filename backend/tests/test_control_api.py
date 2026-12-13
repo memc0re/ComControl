@@ -393,7 +393,7 @@ def test_device_info_and_simulation_visible(env):
     env.tick()
     d = env.client.get("/api/v1/device").json()
     assert d["simulated"] is True and d["connection"] == "connected" and d["firmware"] == "0.9.212"
-    r = env.client.post("/api/v1/device/assign", headers=env.h, json={"revision": env.revision(), "usb_path": "1-4"})
+    r = env.client.post("/api/v1/device/assign", headers=env.h, json={"revision": env.revision(), "usb_path": "1-4", "serial": None})
     assert r.status_code == 409 and r.json()["error"]["code"] == "simulation_active"
 
 

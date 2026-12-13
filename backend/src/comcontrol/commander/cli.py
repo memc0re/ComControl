@@ -22,11 +22,13 @@ def _open(args: argparse.Namespace) -> HidrawTransport:
     devices = find_devices()
     if args.usb_path:
         devices = [d for d in devices if d.usb_path == args.usb_path]
+    if args.serial:
+        devices = [d for d in devices if d.serial == args.serial]
     if not devices:
         raise SystemExit("no Commander PRO (1b1c:0c10) found")
     if len(devices) > 1:
         paths = ", ".join(d.usb_path for d in devices)
-        raise SystemExit(f"several Commander PRO found ({paths}); choose with --usb-path")
+        raise SystemExit(f"several Commander PRO found ({paths}); choose with --serial or --usb-path")
     return HidrawTransport(devices[0])
 
 
@@ -73,6 +75,7 @@ def _parse_points(raw: list[str]) -> list[tuple[float, int]]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="commander-probe", description=__doc__)
     ap.add_argument("--usb-path", help="physical USB port path, e.g. 1-2.3")
+    ap.add_argument("--serial", help="USB serial number, see the list command")
     ap.add_argument("--write", action="store_true", help="allow state-changing commands")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list", help="list Commander PRO devices (sysfs only, no device access)")
@@ -93,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "list":
         for d in find_devices():
-            print(f"{d.node}  usb-path {d.usb_path}")
+            print(f"{d.node}  usb-path {d.usb_path}  serial {d.serial or '-'}")
         return 0
 
     try:

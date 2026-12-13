@@ -1,11 +1,12 @@
 """Adapter, simulator and device selection - no real hardware."""
 
+import shutil
 from pathlib import Path
 
 import pytest
 
 from comcontrol.commander import hidraw
-from comcontrol.commander.hidraw import DeviceEntry
+from comcontrol.commander.hidraw import DeviceEntry, DeviceIdentity
 from comcontrol.hardware import adapter as adapter_mod
 from comcontrol.hardware.adapter import (
     ConnectError,
@@ -141,15 +142,19 @@ def test_whitelist_only_commands_reach_the_simulator():
 
 # --- real connector: device selection and diagnostics (fake sysfs) ----------
 
-def fake_sysfs(root: Path, devices: list[tuple[str, str, str, str]]) -> Path:
-    """devices: (hidraw name, vid:pid, usb port, driver)."""
+def fake_sysfs(root: Path, devices: list[tuple]) -> Path:
+    """devices: (hidraw name, vid:pid, usb port, driver[, serial])."""
+    shutil.rmtree(root / "class", ignore_errors=True)
+    shutil.rmtree(root / "devices", ignore_errors=True)
     sysfs = root / "class" / "hidraw"
     sysfs.mkdir(parents=True)
-    for name, vidpid, port, driver in devices:
+    for name, vidpid, port, driver, *serial in devices:
         vid, pid = vidpid.split(":")
         devdir = root / "devices" / "usb1" / port / f"{port}:1.0" / f"0003:{vid}:{pid}.0001"
         devdir.mkdir(parents=True)
         (devdir / "uevent").write_text(f"DRIVER={driver}\nHID_ID=0003:0000{vid}:0000{pid}\n")
+        if serial and serial[0] is not None:
+            (root / "devices" / "usb1" / port / "serial").write_text(f"{serial[0]}\n")
         drv = root / "bus" / "hid" / "drivers" / driver
         drv.mkdir(parents=True, exist_ok=True)
         (devdir / "driver").symlink_to(drv)
@@ -183,7 +188,8 @@ def test_connector_requires_assignment(sysfs):
     sysfs([("hidraw3", "1b1c:0c10", "1-4.2", "hid-generic")])
     with pytest.raises(ConnectError) as exc:
         HidrawConnector(None).open()
-    assert exc.value.code == "device_not_assigned" and exc.value.details["candidates"] == ["1-4.2"]
+    assert exc.value.code == "device_not_assigned" and exc.value.details["candidates"] == [
+        {"usb_path": "1-4.2", "serial": None}]
 
 
 def test_connector_never_opens_device_at_other_path(sysfs, monkeypatch):
@@ -191,8 +197,9 @@ def test_connector_never_opens_device_at_other_path(sysfs, monkeypatch):
     opened = []
     monkeypatch.setattr(adapter_mod, "HidrawTransport", lambda *a, **k: opened.append(a))
     with pytest.raises(ConnectError) as exc:
-        HidrawConnector("1-4.2").open()
-    assert exc.value.code == "device_not_found" and exc.value.details["candidates"] == ["1-4.3"]
+        HidrawConnector(DeviceIdentity(usb_path="1-4.2")).open()
+    assert exc.value.code == "device_not_found" and exc.value.details["candidates"] == [
+        {"usb_path": "1-4.3", "serial": None}]
     assert opened == []
 
 
@@ -201,7 +208,7 @@ def test_kernel_driver_conflict_is_diagnosed(sysfs, monkeypatch):
     opened = []
     monkeypatch.setattr(adapter_mod, "HidrawTransport", lambda *a, **k: opened.append(a))
     with pytest.raises(ConnectError) as exc:
-        HidrawConnector("1-4.2").open()
+        HidrawConnector(DeviceIdentity(usb_path="1-4.2")).open()
     assert exc.value.code == "kernel_driver_conflict" and opened == []
 
 
@@ -213,13 +220,13 @@ def test_permission_denied_is_diagnosed(sysfs, monkeypatch):
 
     monkeypatch.setattr(adapter_mod, "HidrawTransport", deny)
     with pytest.raises(ConnectError) as exc:
-        HidrawConnector("1-4.2").open()
+        HidrawConnector(DeviceIdentity(usb_path="1-4.2")).open()
     assert exc.value.code == "permission_denied"
 
 
 def test_real_connector_failure_never_falls_back_to_simulation(sysfs):
     sysfs([])
-    ad = HardwareAdapter(HidrawConnector("1-4.2"))
+    ad = HardwareAdapter(HidrawConnector(DeviceIdentity(usb_path="1-4.2")))
     with pytest.raises(ConnectError):
         ad.connect()
     assert not ad.simulated and not ad.connected

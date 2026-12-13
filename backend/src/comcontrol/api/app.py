@@ -241,23 +241,31 @@ def change_password(body: m.PasswordChange, session: SessionDep, auth: AuthDep) 
 @api.get("/device", response_model=m.DeviceInfo)
 def device(_: SessionDep, rt: RuntimeDep) -> m.DeviceInfo:
     c = rt.connection
+    connected = c.state == "connected"
+    identity = None if rt.simulated else rt.store.device_identity()
     return m.DeviceInfo(
         simulated=rt.simulated, connection=c.state,  # type: ignore[arg-type]
         error_code=c.error_code, error_details=c.error_details, since=_ts(c.since),
-        usb_path=c.usb_path, assigned_usb_path="simulated" if rt.simulated else rt.store.device_usb_path(),
-        firmware=c.firmware if c.state == "connected" else None,
-        bootloader=c.bootloader if c.state == "connected" else None,
+        usb_path=c.usb_path if connected else None,
+        serial=c.serial if connected else None,
+        assigned_serial="simulated" if rt.simulated else identity and identity.serial,
+        assigned_usb_path=identity and identity.usb_path,
+        firmware=c.firmware if connected else None,
+        bootloader=c.bootloader if connected else None,
     )
 
 
 @api.get("/device/candidates", response_model=m.DeviceCandidates)
 async def device_candidates(_: SessionDep, rt: RuntimeDep) -> m.DeviceCandidates:
-    return m.DeviceCandidates(usb_paths=await rt.list_candidates())
+    return m.DeviceCandidates(devices=[
+        m.DeviceCandidate(usb_path=d.usb_path, serial=d.serial, product=d.product, duplicate_serial=dup)
+        for d, dup in await rt.list_candidates()
+    ])
 
 
 @api.post("/device/assign", response_model=m.RevisionOnly)
 async def device_assign(body: m.DeviceAssign, _: SessionDep, rt: RuntimeDep) -> m.RevisionOnly:
-    return m.RevisionOnly(revision=await rt.assign_device(body.usb_path, body.revision))
+    return m.RevisionOnly(revision=await rt.assign_device(body.usb_path, body.serial, body.revision))
 
 
 @api.get("/state", response_model=m.LiveStateResponse)

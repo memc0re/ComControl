@@ -11,6 +11,7 @@ import json
 import sqlite3
 from dataclasses import dataclass
 
+from .commander.hidraw import DeviceIdentity
 from .db import Database, iso, utc_now
 
 NUM_FANS = 6
@@ -99,9 +100,13 @@ class ConfigStore:
             raise KeyError(port)
         return _sensor(row)
 
-    def device_usb_path(self) -> str | None:
-        row = self.db.one("SELECT value FROM meta WHERE key = 'device_usb_path'")
-        return row["value"] if row else None
+    def device_identity(self) -> DeviceIdentity | None:
+        meta = {r["key"]: r["value"] for r in self.db.query("SELECT key, value FROM meta WHERE key LIKE 'device_%'")}
+        if serial := meta.get("device_serial"):
+            return DeviceIdentity(serial=serial)
+        if usb_path := meta.get("device_usb_path"):
+            return DeviceIdentity(usb_path=usb_path, path_only=meta.get("device_path_only") == "1")
+        return None
 
     # --- writes (all bump the revision) -----------------------------------
     def _bump(self, c: sqlite3.Connection, expected_revision: int) -> int:
@@ -141,17 +146,23 @@ class ConfigStore:
             )
         return rev
 
-    def set_device_usb_path(self, usb_path: str, expected_revision: int | None) -> int:
+    def set_device_identity(self, identity: DeviceIdentity, expected_revision: int | None) -> int:
+        """`expected_revision` is None only for internal changes that do not
+        alter which controller is meant (seeding, path -> serial number)."""
+        values = {
+            "device_serial": identity.serial,
+            "device_usb_path": identity.usb_path,
+            "device_path_only": "1" if identity.path_only else None,
+        }
         with self.db.tx() as c:
-            if expected_revision is None:  # initial seeding from the environment
+            if expected_revision is None:
                 rev = int(c.execute("SELECT value FROM meta WHERE key = 'config_revision'").fetchone()[0])
             else:
                 rev = self._bump(c, expected_revision)
-            c.execute(
-                "INSERT INTO meta (key, value) VALUES ('device_usb_path', ?)"
-                " ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                (usb_path,),
-            )
+            for key, value in values.items():
+                c.execute("DELETE FROM meta WHERE key = ?", (key,))
+                if value is not None:
+                    c.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (key, value))
         return rev
 
     # --- last transmitted command per fan ---------------------------------

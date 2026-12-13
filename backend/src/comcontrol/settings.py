@@ -22,7 +22,8 @@ class Settings:
     port: int = 8080
     # Simulator preset (empty|minimal|gaps|full).  None = real hardware.
     simulate: str | None = None
-    # Initial USB port path, used only while no device has been assigned yet.
+    # Optional initial USB port path, used only while no device has been assigned
+    # yet.  The serial number of the device found there becomes the assignment.
     usb_path: str | None = None
     static_dir: Path | None = None
     # Extra origins allowed for state-changing requests (e.g. Vite dev server).

@@ -16,6 +16,7 @@ from argon2 import PasswordHasher, Type
 
 from .api.app import create_app
 from .auth import AuthService, LoginRateLimiter
+from .commander.hidraw import DeviceIdentity
 from .config_store import ConfigStore
 from .db import Database
 from .hardware.adapter import HardwareAdapter, HidrawConnector, SimulatorConnector
@@ -36,9 +37,9 @@ def build(settings: Settings, *, simulator=None):
         sim = simulator or make_preset(settings.simulate, animate=True)
         connector = SimulatorConnector(sim)
     else:
-        if store.device_usb_path() is None and settings.usb_path:
-            store.set_device_usb_path(settings.usb_path, None)
-        connector = HidrawConnector(store.device_usb_path())
+        if store.device_identity() is None and settings.usb_path:
+            store.set_device_identity(DeviceIdentity(usb_path=settings.usb_path), None)
+        connector = HidrawConnector(store.device_identity())
     adapter = HardwareAdapter(connector, raw_log=settings.raw_log)
     rt = Runtime(settings, db, adapter)
     hasher = PasswordHasher(

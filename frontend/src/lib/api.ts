@@ -117,9 +117,19 @@ export interface DeviceInfo {
 	error_details: Record<string, unknown>;
 	since: string | null;
 	usb_path: string | null;
+	serial: string | null;
+	assigned_serial: string | null;
+	/** Set only if the controller is assigned by its port (no serial number). */
 	assigned_usb_path: string | null;
 	firmware: string | null;
 	bootloader: string | null;
+}
+
+export interface DeviceCandidate {
+	usb_path: string;
+	serial: string | null;
+	product: string | null;
+	duplicate_serial: boolean;
 }
 
 export interface Outcome {
@@ -230,9 +240,9 @@ export const api = {
 	state: () => request<LiveState>('GET', '/state'),
 	config: () => request<Config>('GET', '/config'),
 	device: () => request<DeviceInfo>('GET', '/device'),
-	candidates: () => request<{ usb_paths: string[] }>('GET', '/device/candidates'),
-	assign: (revision: number, usb_path: string) =>
-		request<{ revision: number }>('POST', '/device/assign', { revision, usb_path }),
+	candidates: () => request<{ devices: DeviceCandidate[] }>('GET', '/device/candidates'),
+	assign: (revision: number, { usb_path, serial }: DeviceCandidate) =>
+		request<{ revision: number }>('POST', '/device/assign', { revision, usb_path, serial }),
 	updateFan: (id: string, body: Record<string, unknown>) =>
 		request<FanUpdate>('PUT', `/fans/${id}`, body),
 	applyFan: (id: string, body: Record<string, unknown>) =>

@@ -6,7 +6,7 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
-	import { api, type DeviceInfo } from '#lib/api.ts';
+	import { api, type DeviceCandidate, type DeviceInfo } from '#lib/api.ts';
 	import { app } from '#lib/app.svelte.ts';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 
@@ -17,14 +17,14 @@
 	let pwMsg = $state('');
 
 	let device = $state<DeviceInfo | null>(null);
-	let candidates = $state<string[]>([]);
+	let candidates = $state<DeviceCandidate[]>([]);
 	let devError = $state<unknown>(null);
 	let devMsg = $state('');
 
 	async function loadDevice() {
 		try {
 			device = await api.device();
-			candidates = (await api.candidates()).usb_paths;
+			candidates = (await api.candidates()).devices;
 			devError = null;
 		} catch (e) {
 			devError = e;
@@ -50,12 +50,16 @@
 		}
 	}
 
-	async function assign(path: string) {
+	function isAssigned(c: DeviceCandidate) {
+		return device?.assigned_serial ? c.serial === device.assigned_serial : c.usb_path === device?.assigned_usb_path;
+	}
+
+	async function assign(candidate: DeviceCandidate) {
 		devError = null;
 		devMsg = '';
 		try {
 			const { revision } = await api.config();
-			await api.assign(revision, path);
+			await api.assign(revision, candidate);
 			devMsg = t('set.assignedOk');
 			await loadDevice();
 		} catch (err) {
@@ -97,16 +101,28 @@
 			{#if device}
 				<StatusBadge status={device.connection} />
 				{#if device.error_code}<p class="text-destructive">{i18n.error(device.error_code)}</p>{/if}
-				<p>{t('set.assigned')}: <strong>{device.assigned_usb_path ?? '–'}</strong></p>
+				<p>{t('set.assigned')}: <strong data-testid="assigned-serial">{device.assigned_serial ?? '–'}</strong></p>
+				{#if device.assigned_usb_path}
+					<p data-testid="assigned-by-port">{t('set.assignedByPort', { path: device.assigned_usb_path })}</p>
+				{/if}
+				<p>{t('dash.usbPath')}: {device.usb_path ?? '–'}</p>
 				<p>{t('dash.firmware')}: {device.firmware ?? '–'}{device.bootloader ? ` (Bootloader ${device.bootloader})` : ''}</p>
 				{#if !device.simulated}
 					<p class="font-medium">{t('set.candidates')}:</p>
 					{#if candidates.length}
 						<ul class="space-y-1">
-							{#each candidates as c (c)}
-								<li class="flex items-center gap-2">
-									<code>{c}</code>
-									{#if c !== device.assigned_usb_path}
+							{#each candidates as c (c.usb_path)}
+								<li class="flex flex-wrap items-center gap-2" data-testid="candidate">
+									<span>
+										{c.product ?? 'Commander PRO'} ·
+										{t('dash.serial')}: <code>{c.serial ?? t('set.noSerial')}</code> ·
+										{t('dash.usbPath')}: <code>{c.usb_path}</code>
+									</span>
+									{#if c.duplicate_serial}
+										<span class="text-destructive">{i18n.error('device_serial_duplicate')}</span>
+									{:else if isAssigned(c)}
+										<span class="text-muted-foreground">{t('set.isAssigned')}</span>
+									{:else}
 										<Button size="sm" variant="outline" onclick={() => assign(c)}>{t('set.assign')}</Button>
 									{/if}
 								</li>

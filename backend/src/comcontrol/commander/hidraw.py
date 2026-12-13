@@ -27,6 +27,7 @@ _SYSFS = Path("/sys/class/hidraw")
 _DEV = os.environ.get("COMCONTROL_DEV_DIR", "/dev")
 _HID_ID = re.compile(r"^HID_ID=[0-9A-Fa-f]+:([0-9A-Fa-f]+):([0-9A-Fa-f]+)$", re.M)
 _USB_PORT = re.compile(r"^\d+-\d+(\.\d+)*$")
+_SERIAL = re.compile(r"^[!-~]([ -~]{0,62}[!-~])?$")
 
 
 class TransportError(Exception):
@@ -36,7 +37,45 @@ class TransportError(Exception):
 @dataclass(frozen=True)
 class DeviceEntry:
     node: str       # e.g. /dev/hidraw8 (may change, not an identity)
-    usb_path: str   # e.g. 1-2.3 (physical port path, used as identity)
+    usb_path: str   # e.g. 1-2.3 (physical port path, changes when replugged elsewhere)
+    serial: str | None = None   # USB serial number (the identity); None = missing or unusable
+    product: str | None = None
+
+
+@dataclass(frozen=True)
+class DeviceIdentity:
+    """Which controller is assigned; exactly one of `serial` / `usb_path` is set.
+
+    A path assignment is either *restricted* (`path_only`: chosen for a device
+    that has no usable serial number) or provisional (from the environment or
+    an older version); the latter is replaced by the serial number on the
+    first successful connection.
+    """
+
+    serial: str | None = None
+    usb_path: str | None = None
+    path_only: bool = False
+
+    def __post_init__(self) -> None:
+        if (self.serial is None) == (self.usb_path is None):
+            raise ValueError("exactly one of serial and usb_path is required")
+
+    def __str__(self) -> str:
+        return f"serial number {self.serial}" if self.serial else f"USB path {self.usb_path}"
+
+
+def _attribute(path: Path) -> str | None:
+    try:
+        return path.read_text(errors="replace").strip() or None
+    except OSError:
+        return None
+
+
+def usable_serial(raw: str | None) -> str | None:
+    """Printable and not a placeholder consisting only of zeros."""
+    if raw is None or not _SERIAL.match(raw) or not raw.strip("0"):
+        return None
+    return raw
 
 
 def find_devices(sysfs: Path = _SYSFS) -> list[DeviceEntry]:
@@ -48,13 +87,23 @@ def find_devices(sysfs: Path = _SYSFS) -> list[DeviceEntry]:
             match = _HID_ID.search(uevent)
             if not match or (int(match[1], 16), int(match[2], 16)) != (VENDOR_ID, PRODUCT_ID):
                 continue
-            parts = (entry / "device").resolve().parts
+            device = (entry / "device").resolve()
         except OSError:
             continue
-        ports = [p for p in parts if _USB_PORT.match(p)]
-        if ports:
-            found.append(DeviceEntry(f"{_DEV}/{entry.name}", ports[-1]))
+        usb = next((d for d in device.parents if _USB_PORT.match(d.name)), None)
+        if usb is not None:
+            found.append(DeviceEntry(
+                f"{_DEV}/{entry.name}", usb.name,
+                serial=usable_serial(_attribute(usb / "serial")), product=_attribute(usb / "product"),
+            ))
     return found
+
+
+def shares_serial(entry: DeviceEntry, devices: list[DeviceEntry]) -> bool:
+    """True if another attached device reports the same serial number."""
+    return entry.serial is not None and any(
+        d.serial == entry.serial and d.usb_path != entry.usb_path for d in devices
+    )
 
 
 def kernel_driver(entry: DeviceEntry, sysfs: Path = _SYSFS) -> str | None:

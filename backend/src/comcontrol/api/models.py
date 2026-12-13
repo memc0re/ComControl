@@ -57,18 +57,30 @@ class DeviceInfo(BaseModel):
     error_code: str | None
     error_details: dict
     since: str | None
-    usb_path: str | None
-    assigned_usb_path: str | None
+    usb_path: str | None            # current port, only while connected
+    serial: str | None              # of the connected controller
+    assigned_serial: str | None
+    assigned_usb_path: str | None   # set only if the assignment is by port
     firmware: str | None
     bootloader: str | None
 
 
+class DeviceCandidate(BaseModel):
+    usb_path: str
+    serial: str | None              # None = no usable serial number
+    product: str | None
+    duplicate_serial: bool
+
+
 class DeviceCandidates(BaseModel):
-    usb_paths: list[str]
+    devices: list[DeviceCandidate]
 
 
 class DeviceAssign(Strict):
+    """Names one listed candidate; `serial` is null if it has none."""
+
     revision: int
+    serial: Annotated[str, Field(min_length=1, max_length=64)] | None
     usb_path: Annotated[str, Field(pattern=r"^\d+-\d+(\.\d+)*$", max_length=64)]
 
 

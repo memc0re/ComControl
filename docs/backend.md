@@ -26,14 +26,14 @@ The lock files are generated with pip-tools from `pyproject.toml`:
 ## Running
 
 ```sh
-# real hardware: the controller is selected by its physical USB port path
-COMCONTROL_USB_PATH=1-2.3 .venv/bin/comcontrol-server --data-dir /var/lib/comcontrol
+# real hardware: assign the controller once in the web UI (Settings)
+.venv/bin/comcontrol-server --data-dir /var/lib/comcontrol
 
 # simulator (explicit; the API reports "simulated": true everywhere)
 .venv/bin/comcontrol-server --simulate minimal --data-dir ./data-sim
 ```
 
-`commander-probe list` shows the USB port paths of connected Commander PRO devices without opening them.
+`commander-probe list` shows the USB port paths and serial numbers of connected Commander PRO devices without opening them.
 
 The server always runs exactly one Uvicorn worker, because one process must own the controller. A lock file in the data directory prevents a second instance on the same data; the hidraw device itself is locked with `flock`, so the backend and `commander-probe` never talk to the controller at the same time.
 
@@ -45,7 +45,7 @@ On the first login use `admin` / `admin` and change the password immediately. Th
 |---|---|---|
 | `COMCONTROL_DATA_DIR` | `data` | Database and lock file. Must persist across updates. |
 | `COMCONTROL_HOST` / `COMCONTROL_PORT` | `127.0.0.1` / `8080` | Listen address. Use `0.0.0.0` for LAN access. |
-| `COMCONTROL_USB_PATH` | – | Initial USB port path; used only while no device has been assigned. Later changes go through the API (`/device/assign`). |
+| `COMCONTROL_USB_PATH` | – | Optional initial USB port path; used only while no device has been assigned. The serial number of the controller found there is then stored. Later changes go through the web UI (`/device/assign`). |
 | `COMCONTROL_SIMULATE` | – | Simulator preset: `empty`, `minimal`, `gaps`, `full`. |
 | `COMCONTROL_STATIC_DIR` | – | Built web UI to serve. |
 | `COMCONTROL_ALLOWED_ORIGINS` | – | Extra origins for state-changing requests, comma separated (e.g. `http://localhost:5173` for the Vite dev server). |
@@ -56,8 +56,11 @@ Forwarded headers (`X-Forwarded-For`, …) are never trusted.
 
 ## Hardware access
 
-- Only USB `1b1c:0c10` at exactly the configured port path is opened. Other Corsair devices are never touched, and a Commander PRO found at a different port is not used automatically; it is reported as a candidate for an explicit reassignment.
-- Connection problems are reported with a stable code in `GET /api/v1/device` (`device_not_assigned`, `device_not_found`, `kernel_driver_conflict`, `permission_denied`, `device_busy`, `device_io_error`, `hardware_timeout`, …). A conflict is reported, never forced.
+- Only the assigned USB `1b1c:0c10` is opened. It is recognised by its USB serial number (sysfs), regardless of USB port and `hidrawN`. Other Corsair devices are never touched, and another Commander PRO is never used automatically; it is reported as a candidate for an explicit reassignment.
+- If several attached controllers report the assigned serial number, none is opened (`device_serial_duplicate`).
+- A controller without a usable serial number can be assigned only by its USB port. The UI marks this restriction permanently, and a device with a serial number at that port is then rejected as a different device.
+- An assignment by USB port from an older version or from `COMCONTROL_USB_PATH` is replaced by the serial number on the first successful connection.
+- Connection problems are reported with a stable code in `GET /api/v1/device` (`device_not_assigned`, `device_not_found`, `device_serial_duplicate`, `kernel_driver_conflict`, `permission_denied`, `device_busy`, `device_io_error`, `hardware_timeout`, …). A conflict is reported, never forced.
 - All device I/O runs on one worker thread with time limits; the HTTP event loop never waits on USB without a limit. Browsers read only the cached state.
 - A hardware error never switches to simulated values.
 
