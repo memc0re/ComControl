@@ -49,7 +49,10 @@
 	const label = (name: string, id: string) => (name ? `${name} (${id})` : id);
 </script>
 
-<h1 class="mb-4 text-2xl font-semibold">{t('nav.dashboard')}</h1>
+<div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4">
+	<h1 class="text-2xl font-semibold">{t('nav.dashboard')}</h1>
+	<p class="text-muted-foreground text-sm" data-testid="app-version">{t('dash.version', { v: __APP_VERSION__ })}</p>
+</div>
 
 <ErrorAlert {error} />
 

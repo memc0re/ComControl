@@ -8,6 +8,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -452,7 +453,7 @@ def create_app(rt: Runtime, auth: AuthService, limiter: LoginRateLimiter, *, sta
             await rt.stop()
 
     app = FastAPI(
-        title="ComControl", version="0.1.0", lifespan=lifespan,
+        title="ComControl", version=package_version("comcontrol"), lifespan=lifespan,
         docs_url="/api/v1/docs", redoc_url=None, openapi_url="/api/v1/openapi.json",
     )
     app.state.runtime = rt

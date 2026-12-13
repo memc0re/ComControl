@@ -35,7 +35,7 @@ docker compose logs -f
 The workflow `.github/workflows/docker-publish.yml` in the GitHub repository [memc0re/ComControl](https://github.com/memc0re/ComControl) builds the image from the `Dockerfile` and pushes it to the GitHub Container Registry when a release is published. Release tags must be semantic versions (e.g. `v0.2.0`); the image then gets the tags `0.2.0`, `0.2` and `latest` (pre-releases do not move `latest`).
 
 Before an image is pushed, the workflow
-- takes the version from the release tag and writes it into `backend/pyproject.toml` and `frontend/package.json` (`scripts/set_version.py`; the repository itself only carries the placeholder `0.0.0`, nothing is committed back). Accepted tags are `vX.Y.Z` and pre-releases `vX.Y.Z-alpha.N`, `-beta.N`, `-rc.N`; any other tag fails the workflow,
+- takes the version from the release tag and writes it into `backend/pyproject.toml` and `frontend/package.json` (`scripts/set_version.py`; the repository itself only carries the placeholder `0.0.0`, nothing is committed back). Accepted tags are `vX.Y.Z` and pre-releases `vX.Y.Z-alpha.N`, `-beta.N`, `-rc.N`; any other tag fails the workflow. The dashboard shows this version; local builds show `0.0.0`,
 - runs the backend tests and the frontend checks,
 - builds each platform natively (amd64, arm64) with provenance attestation and SBOM, and starts the image in simulator mode as a smoke test (health endpoint and web UI).
 

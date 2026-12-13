@@ -40,6 +40,7 @@ export const en = {
 	'status.connected': 'Connected',
 	'status.disconnected': 'Disconnected',
 
+	'dash.version': 'ComControl version {v}',
 	'dash.device': 'Controller',
 	'dash.dataAge': 'Data age',
 	'dash.seconds': '{n} s',

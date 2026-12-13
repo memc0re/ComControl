@@ -41,6 +41,7 @@ export const de: Record<MessageKey, string> = {
 	'status.connected': 'Verbunden',
 	'status.disconnected': 'Getrennt',
 
+	'dash.version': 'ComControl-Version {v}',
 	'dash.device': 'Controller',
 	'dash.dataAge': 'Datenalter',
 	'dash.seconds': '{n} s',

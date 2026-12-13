@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import pkg from '../../package.json' with { type: 'json' };
 import { login, setLanguage, simulate } from './helpers.ts';
 
 test('redirects to login and rejects wrong password', async ({ page }) => {
@@ -14,6 +15,7 @@ test('dashboard shows live simulated values that update', async ({ page }) => {
 	await login(page);
 	await setLanguage(page, 'en');
 	await expect(page.getByTestId('simulation-banner')).toBeVisible();
+	await expect(page.getByTestId('app-version')).toHaveText(`ComControl version ${pkg.version}`);
 	await expect(page.getByTestId('connection')).toContainText('Connected');
 	// detected but unused channels are visible with live values
 	const temp = page.getByTestId('sensor-temp1').getByTestId('temp-value');
