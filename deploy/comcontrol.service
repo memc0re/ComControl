@@ -1,0 +1,21 @@
+# Starts the ComControl container at boot with the current hidraw major number
+# and restarts it if it ends. Replace /opt/comcontrol by the directory that
+# contains compose.yaml and .env (see docs/docker.md).
+[Unit]
+Description=ComControl (Docker Compose)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=exec
+WorkingDirectory=/opt/comcontrol
+# Registers hidraw even if no HID device is attached yet.
+ExecStartPre=-modprobe hid
+ExecStart=/opt/comcontrol/deploy/comcontrol-compose supervise
+ExecStop=/opt/comcontrol/deploy/comcontrol-compose stop
+Restart=always
+RestartSec=10
+
+[Install]
+# WantedBy docker.service as well: it comes back after a restart of Docker.
+WantedBy=multi-user.target docker.service

@@ -1,0 +1,31 @@
+#!/bin/sh
+# Runs `docker compose` with the hidraw major number of the running kernel.
+#
+# The kernel assigns that number dynamically, so it can change on every boot,
+# while the device cgroup rule of a container is fixed when it is created.
+# Run from the directory with compose.yaml and .env:
+#
+#   deploy/comcontrol-compose up -d        any docker compose command
+#   deploy/comcontrol-compose supervise    start and wait for the container to
+#                                          end (used by comcontrol.service)
+set -eu
+
+HIDRAW_MAJOR=$(awk '
+    /^Block devices:/ { exit }
+    $2 == "hidraw" { print $1; exit }
+' "${COMCONTROL_PROC_DEVICES:-/proc/devices}")
+if [ -z "$HIDRAW_MAJOR" ]; then
+    echo "comcontrol-compose: the kernel has no hidraw support loaded (module hid)" >&2
+    exit 1
+fi
+export HIDRAW_MAJOR  # takes precedence over a value in .env
+
+if [ "${1:-}" != supervise ]; then
+    exec docker compose "$@"
+fi
+
+# Recreates the container if the major number or the configuration changed.
+# Never builds: starting after a reboot must not depend on the network.
+docker compose up -d --no-build
+id=$(docker compose ps -aq comcontrol)
+exec docker wait "$id"

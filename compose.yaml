@@ -1,4 +1,6 @@
 # ComControl with the real controller. Copy .env.example to .env and adjust.
+# Use deploy/comcontrol-compose instead of `docker compose`: it supplies
+# HIDRAW_MAJOR, which can change on every boot of the host.
 # No privileged mode: the container gets access to hidraw character devices
 # through a device cgroup rule, sees the host's /dev read-only under /hostdev
 # (so a reconnect with a new /dev/hidrawN number is visible without a restart)
@@ -6,12 +8,15 @@
 services:
   comcontrol:
     # Published by the GitHub release workflow. To build locally instead:
-    #   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+    #   deploy/comcontrol-compose -f compose.yaml -f compose.build.yaml up -d --build
     image: ghcr.io/memc0re/comcontrol:latest
-    restart: unless-stopped
+    # Not restarted by Docker: after a reboot it would start the old container
+    # with an outdated device rule. deploy/comcontrol.service starts it.
+    restart: "no"
     ports:
       - "${COMCONTROL_BIND:-127.0.0.1}:${COMCONTROL_PORT:-8080}:8080"
     environment:
+      # Optional; normally the controller is assigned in the web UI.
       COMCONTROL_USB_PATH: ${COMCONTROL_USB_PATH:-}
       COMCONTROL_DEV_DIR: /hostdev
       COMCONTROL_ALLOWED_HOSTS: ${COMCONTROL_ALLOWED_HOSTS:-}
@@ -19,7 +24,7 @@ services:
       - comcontrol-data:/data
       - /dev:/hostdev:ro
     device_cgroup_rules:
-      - "c ${HIDRAW_MAJOR:?set HIDRAW_MAJOR to the hidraw major number from /proc/devices}:* rw"
+      - "c ${HIDRAW_MAJOR:?use deploy/comcontrol-compose instead of docker compose}:* rw"
     group_add:
       - "${COMCONTROL_GID:?set COMCONTROL_GID to the group of the controller's hidraw node}"
     read_only: true

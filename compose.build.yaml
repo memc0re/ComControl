@@ -1,5 +1,5 @@
 # Override for building the image from this checkout instead of pulling it:
-#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+#   deploy/comcontrol-compose -f compose.yaml -f compose.build.yaml up -d --build
 services:
   comcontrol:
     build: .
