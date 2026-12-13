@@ -1,5 +1,8 @@
 """Controller assignment by USB serial number (fake sysfs, simulated transport)."""
 
+import errno
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -233,3 +236,61 @@ def test_stale_revision_does_not_assign(sysfs, hw):  # noqa: F811
                         json={"revision": env.revision() + 5, "usb_path": "1-4.2", "serial": A})
     assert r.status_code == 409 and r.json()["error"]["code"] == "revision_conflict"
     assert ConfigStore(env.rt.db).device_identity() is None and env.rt.adapter.connector.identity is None
+
+
+# --- unplugging -----------------------------------------------------------------
+
+def transport_on(fd: int) -> hidraw.HidrawTransport:
+    t = object.__new__(hidraw.HidrawTransport)
+    t._fd, t.timeout = fd, 0.1
+    return t
+
+
+def test_unplugged_hidraw_device_is_a_transport_error(monkeypatch):
+    """An unplugged hidraw node is readable and answers with EIO (seen on real hardware)."""
+    reader, writer = os.pipe()
+    os.close(writer)
+
+    def eio(fd, n):
+        raise OSError(errno.EIO, "Input/output error")
+
+    t = transport_on(reader)
+    with monkeypatch.context() as m:
+        m.setattr(hidraw.os, "read", eio)
+        with pytest.raises(hidraw.TransportError):
+            t.exchange(bytes(64))
+    with pytest.raises(hidraw.TransportError):  # end of file must not loop forever
+        t.exchange(bytes(64))
+    t.close()
+
+
+@pytest.mark.parametrize("error", [hidraw.TransportError("I/O error"), OSError(errno.EIO, "unexpected")])
+def test_moved_to_another_port_while_running(sysfs, hw, monkeypatch, error):  # noqa: F811
+    sims = []
+
+    def fake_open(entry, timeout):
+        sims.append(make_preset("minimal"))
+        return sims[-1]
+
+    monkeypatch.setattr(adapter_mod, "HidrawTransport", fake_open)
+    sysfs([dev("hidraw8", "1-4.2", A)])
+    env = hw()
+    assert assign(env, "1-4.2", A).status_code == 200
+    env.tick()
+    assert device(env)["usb_path"] == "1-4.2"
+
+    def gone(frame):
+        raise error
+
+    sims[0].exchange = gone
+    sysfs([])
+    env.tick()
+    assert device(env)["error_code"] == "device_io_error"
+    assert env.client.get("/api/v1/health").json()["hardware"] == "unavailable"
+    env.tick()
+    assert device(env)["error_code"] == "device_not_found"
+
+    sysfs([dev("hidraw9", "3-1", A)])
+    env.tick()
+    d = device(env)
+    assert d["connection"] == "connected" and d["usb_path"] == "3-1" and len(sims) == 2

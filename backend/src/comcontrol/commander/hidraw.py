@@ -168,7 +168,8 @@ class HidrawTransport:
     def _drain(self) -> None:
         while self._fd is not None and select.select([self._fd], [], [], 0)[0]:
             try:
-                os.read(self._fd, 64)
+                if not os.read(self._fd, 64):
+                    raise TransportError("device is gone")
             except BlockingIOError:
                 return
 
@@ -177,8 +178,10 @@ class HidrawTransport:
             raise TransportError("device is closed")
         if len(frame) != REPORT_LENGTH:
             raise ValueError(f"frame must be {REPORT_LENGTH} bytes")
-        self._drain()  # stale reports must not be mistaken for the answer
         try:
+            # Stale reports must not be mistaken for the answer.  This read is
+            # also the first call to fail (EIO) after the device was unplugged.
+            self._drain()
             os.write(self._fd, b"\x00" + frame)  # leading 0 = "no report id"
             deadline = time.monotonic() + self.timeout
             while True:

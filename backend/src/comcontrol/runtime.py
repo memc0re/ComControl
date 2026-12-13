@@ -218,6 +218,13 @@ class Runtime:
             await self.worker.run(self.adapter.disconnect, timeout=timeout)
             self._set_disconnected("hardware_timeout", str(exc), {})
             return False
+        except Exception as exc:
+            # Never keep a connection that failed in an unexpected way: it would
+            # be reported as connected and never be opened again.
+            log.exception("poll failed unexpectedly")
+            await self.worker.run(self.adapter.disconnect, timeout=timeout)
+            self._set_disconnected("device_io_error", str(exc), {})
+            return False
         mono, wall = self.mono(), self.wall()
         self.live.apply_poll(poll, mono, wall)
         self.aggregator.add(wall, source_values(poll))

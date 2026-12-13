@@ -259,6 +259,9 @@ class HardwareAdapter:
         except ProtocolError as exc:
             self.disconnect()
             raise ConnectError("invalid_response", str(exc)) from exc
+        except Exception:
+            self.disconnect()
+            raise
         self.info = DeviceInfo(
             ".".join(map(str, fw)), ".".join(map(str, bl)), self.connector.usb_path, self.connector.serial
         )
