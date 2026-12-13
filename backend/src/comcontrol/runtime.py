@@ -177,17 +177,19 @@ class Runtime:
         return True
 
     def _settle_identity(self, info: DeviceInfo) -> None:
-        """Replace a provisional path assignment by the serial number found there."""
+        """After connecting by port: store the serial number, or without one the current port."""
         connector = self.adapter.connector
         stored = self.store.device_identity()
-        if not isinstance(connector, HidrawConnector) or stored is None:
+        if not isinstance(connector, HidrawConnector) or stored is None or stored.serial is not None:
             return
-        if stored.serial is not None or stored.path_only or stored.usb_path != info.usb_path:
+        if stored != connector.opened_as:  # reassigned while connecting
             return
         if info.serial is not None:
             identity = DeviceIdentity(serial=info.serial)
         else:
             identity = DeviceIdentity(usb_path=info.usb_path, path_only=True)
+        if identity == stored:
+            return
         self.store.set_device_identity(identity, None)
         connector.identity = identity
         self.db.add_event("device_identity_stored", serial=info.serial, usb_path=info.usb_path)

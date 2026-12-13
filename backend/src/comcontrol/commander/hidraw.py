@@ -47,7 +47,8 @@ class DeviceIdentity:
     """Which controller is assigned; exactly one of `serial` / `usb_path` is set.
 
     A path assignment is either *restricted* (`path_only`: chosen for a device
-    that has no usable serial number) or provisional (from the environment or
+    that has no usable serial number; the path is only a hint as long as it is
+    the only controller attached) or provisional (from the environment or
     an older version); the latter is replaced by the serial number on the
     first successful connection.
     """

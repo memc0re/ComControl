@@ -70,7 +70,9 @@ class HidrawConnector:
     """Opens only the assigned `1b1c:0c10`, found by its USB serial number.
 
     The USB port and the hidraw number may change.  Another Commander PRO is
-    never used instead, it is only reported as a candidate.
+    never used instead, it is only reported as a candidate.  Exception: after
+    an assignment by port, the only attached controller is used at any port
+    if it has no serial number (it cannot be told apart from another one).
     """
 
     simulated = False
@@ -79,6 +81,7 @@ class HidrawConnector:
         self.identity = identity
         self.timeout = timeout
         self._entry: DeviceEntry | None = None
+        self.opened_as: DeviceIdentity | None = None  # assignment used by the last open()
 
     @property
     def usb_path(self) -> str | None:
@@ -88,8 +91,7 @@ class HidrawConnector:
     def serial(self) -> str | None:
         return self._entry.serial if self._entry else None
 
-    def _select(self) -> DeviceEntry:
-        identity = self.identity
+    def _select(self, identity: DeviceIdentity | None) -> DeviceEntry:
         found = find_devices()
         candidates = [{"usb_path": d.usb_path, "serial": d.serial} for d in found]
         if identity is None:
@@ -102,6 +104,8 @@ class HidrawConnector:
                 # Assigned as a device without serial number: one that has a
                 # serial number is a different device.
                 matches = [d for d in matches if d.serial is None]
+            if not matches and len({d.usb_path for d in found}) == 1 and found[0].serial is None:
+                matches = found
         if not matches:
             raise ConnectError(
                 "device_not_found",
@@ -118,7 +122,8 @@ class HidrawConnector:
 
     def open(self) -> ClosableTransport:
         self._entry = None
-        entry = self._select()
+        self.opened_as = self.identity
+        entry = self._select(self.opened_as)
         driver = kernel_driver(entry)
         if driver == "corsair-cpro":
             raise ConnectError(

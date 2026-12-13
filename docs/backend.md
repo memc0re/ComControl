@@ -56,9 +56,9 @@ Forwarded headers (`X-Forwarded-For`, …) are never trusted.
 
 ## Hardware access
 
-- Only the assigned USB `1b1c:0c10` is opened. It is recognised by its USB serial number (sysfs), regardless of USB port and `hidrawN`. Other Corsair devices are never touched, and another Commander PRO is never used automatically; it is reported as a candidate for an explicit reassignment.
+- Only the assigned USB `1b1c:0c10` is opened. It is recognised by its USB serial number (sysfs), regardless of USB port and `hidrawN`. Other Corsair devices are never touched, and another Commander PRO is never used automatically (exception for devices without a serial number: see below); it is reported as a candidate for an explicit reassignment.
 - If several attached controllers report the assigned serial number, none is opened (`device_serial_duplicate`).
-- A controller without a usable serial number can be assigned only by its USB port. The UI marks this restriction permanently, and a device with a serial number at that port is then rejected as a different device.
+- A controller without a usable serial number is assigned by its USB port. If it is no longer there, the only attached Commander PRO is used at any port, provided it has no serial number either; the new port is stored. Such devices cannot be told apart, so a replacement is used without asking – also when two were attached and the assigned one is removed. With several controllers attached, only the one at the stored port is used. The UI marks this restriction permanently. A device with a serial number is always rejected as a different device.
 - An assignment by USB port from an older version or from `COMCONTROL_USB_PATH` is replaced by the serial number on the first successful connection.
 - Connection problems are reported with a stable code in `GET /api/v1/device` (`device_not_assigned`, `device_not_found`, `device_serial_duplicate`, `kernel_driver_conflict`, `permission_denied`, `device_busy`, `device_io_error`, `hardware_timeout`, …). A conflict is reported, never forced.
 - All device I/O runs on one worker thread with time limits; the HTTP event loop never waits on USB without a limit. Browsers read only the cached state.

@@ -109,6 +109,15 @@ def test_found_by_serial_at_any_port(sysfs, opened, node, port):  # noqa: F811
         (DeviceIdentity(serial=A), [dev("hidraw3", "1-4.2", A), dev("hidraw4", "1-5", A)], "device_serial_duplicate"),
         (DeviceIdentity(usb_path="1-5"), [dev("hidraw3", "1-4.2", A), dev("hidraw4", "1-5", A)],
          "device_serial_duplicate"),
+        # no serial number at another port, but not the only controller
+        (DeviceIdentity(usb_path="1-4.2", path_only=True), [dev("hidraw3", "1-5"), dev("hidraw4", "1-6")],
+         "device_not_found"),
+        (DeviceIdentity(usb_path="1-4.2", path_only=True), [dev("hidraw3", "1-5"), dev("hidraw4", "1-6", B)],
+         "device_not_found"),
+        # the only controller, but it has a serial number: never taken over
+        (DeviceIdentity(usb_path="1-4.2", path_only=True), [dev("hidraw3", "1-5", B)], "device_not_found"),
+        # never assigned: the administrator has to choose, even with one device
+        (None, [dev("hidraw3", "1-5")], "device_not_assigned"),
         # assigned as "no serial number": a device that has one is a different device
         (DeviceIdentity(usb_path="1-4.2", path_only=True), [dev("hidraw3", "1-4.2", B)], "device_not_found"),
     ],
@@ -189,6 +198,32 @@ def test_device_without_serial_stays_assigned_by_port(sysfs, hw):  # noqa: F811
     env = hw()
     env.tick()
     assert device(env)["error_code"] == "device_not_found" and device(env)["assigned_serial"] is None
+
+
+@pytest.mark.parametrize("assigned_by", ["api", "environment"])
+def test_only_device_without_serial_is_found_at_any_port(sysfs, hw, assigned_by):  # noqa: F811
+    sysfs([dev("hidraw3", "1-4.2")])
+    if assigned_by == "api":
+        env = hw()
+        assert assign(env, "1-4.2", None).status_code == 200
+        env.tick()
+        assert device(env)["connection"] == "connected"
+    else:  # moved before the first connection of this version
+        env = hw(usb_path="1-4.2")
+    rev = env.revision()
+
+    sysfs([dev("hidraw9", "2-1")])
+    env = hw()
+    env.tick()
+    d = device(env)
+    assert d["connection"] == "connected" and (d["usb_path"], d["assigned_usb_path"]) == ("2-1", "2-1")
+    assert env.revision() == rev
+
+    # the new port is the one that counts once a second controller is attached
+    sysfs([dev("hidraw3", "1-4.2"), dev("hidraw9", "2-1")])
+    env = hw()
+    env.tick()
+    assert device(env)["usb_path"] == "2-1"
 
 
 def test_stale_revision_does_not_assign(sysfs, hw):  # noqa: F811

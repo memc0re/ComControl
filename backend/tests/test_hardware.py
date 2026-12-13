@@ -192,14 +192,14 @@ def test_connector_requires_assignment(sysfs):
         {"usb_path": "1-4.2", "serial": None}]
 
 
-def test_connector_never_opens_device_at_other_path(sysfs, monkeypatch):
-    sysfs([("hidraw3", "1b1c:0c10", "1-4.3", "hid-generic")])
+def test_connector_never_opens_other_device_at_other_path(sysfs, monkeypatch):
+    sysfs([("hidraw3", "1b1c:0c10", "1-4.3", "hid-generic", "BBBB2222")])
     opened = []
     monkeypatch.setattr(adapter_mod, "HidrawTransport", lambda *a, **k: opened.append(a))
     with pytest.raises(ConnectError) as exc:
         HidrawConnector(DeviceIdentity(usb_path="1-4.2")).open()
     assert exc.value.code == "device_not_found" and exc.value.details["candidates"] == [
-        {"usb_path": "1-4.3", "serial": None}]
+        {"usb_path": "1-4.3", "serial": "BBBB2222"}]
     assert opened == []
 
 
