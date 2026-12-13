@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login, setLanguage } from './helpers.ts';
+import { login, setLanguage, simulate } from './helpers.ts';
 
 test('redirects to login and rejects wrong password', async ({ page }) => {
 	await page.goto('/');
@@ -30,6 +30,29 @@ test('dashboard shows live simulated values that update', async ({ page }) => {
 	// the +3.3 V rail is not shown in the overview
 	await expect(page.getByText('+12 V')).toBeVisible();
 	await expect(page.getByText('+3.3 V')).toHaveCount(0);
+});
+
+test('a mode stored in the controller does not make an empty connector look populated', async ({ page }) => {
+	await login(page);
+	await setLanguage(page, 'en');
+	await simulate(page, { fans_stored_mode: { fan2: 'pwm' } });
+	// wait until the stored mode has reached the UI, then check that it stays hidden
+	await page.goto('/channels');
+	const ch = page.getByTestId('ch-fan2');
+	await expect(ch.getByTestId('mode')).toContainText('PWM – no speed signal');
+	await page.goto('/');
+	await expect(page.getByTestId('fan-fan1')).toBeVisible();
+	await expect(page.getByTestId('fan-fan2')).toHaveCount(0);
+	await page.getByLabel('Show unused channels').check();
+	await expect(page.getByTestId('fan-fan2')).toContainText('no speed signal');
+
+	await page.goto('/channels');
+	await ch.getByLabel('Name').fill('not saved');
+	await ch.getByRole('button', { name: 'Detect automatically' }).click();
+	await expect(ch.getByRole('status')).toContainText('Detection started.');
+	await expect(ch.getByTestId('mode')).toContainText('detection in progress');
+	await expect(ch.getByTestId('mode')).toContainText('not detected', { timeout: 25_000 });
+	await expect(ch.getByLabel('Name')).toHaveValue('not saved');
 });
 
 test('language and theme switches', async ({ page }) => {

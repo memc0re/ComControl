@@ -438,3 +438,92 @@ class _NoLock:
 
     def __exit__(self, *a):
         return False
+
+
+# --- restart connector detection ------------------------------------------------
+
+def detect(env, fid, revision=None, headers=None):
+    return env.client.post(
+        f"/api/v1/fans/{fid}/detect", headers=env.h if headers is None else headers,
+        json={"revision": env.revision() if revision is None else revision},
+    )
+
+
+def mode_frames(env):
+    return [bytes(f[:4]) for f in env.sim.sent if f[0] == 0x28]
+
+
+def test_stored_mode_without_fan_is_reported_and_detection_clears_it(env):
+    """Regression: PWM stored in the controller made empty connectors look populated."""
+    env.login()
+    env.sim.fans[1].mode = 2  # PWM stored, no fan connected
+    env.tick()
+    f = fan(env.state(), "fan2")
+    assert f["detected_mode"] == "pwm" and f["rpm"]["value"] == 0 and f["rpm"]["status"] == "ok"
+    rev = env.revision()
+    r = detect(env, "fan2")
+    assert r.status_code == 200, r.text
+    assert r.json()["outcome"]["ok"] and r.json()["revision"] == rev == env.revision()
+    assert mode_frames(env) == [bytes([0x28, 0x02, 1, 0])]
+    # shown at once, without the void old reading
+    f = fan(env.state(), "fan2")
+    assert f["detected_mode"] == "detecting" and f["rpm"]["value"] is None
+    env.tick()
+    assert fan(env.state(), "fan2")["detected_mode"] == "detecting"
+    env.tick()
+    env.tick()
+    f = fan(env.state(), "fan2")
+    assert f["detected_mode"] == "disconnected" and f["rpm"]["value"] is None
+    assert env.state()["active_alarms"] == 0
+    kinds = [e["kind"] for e in env.client.get("/api/v1/events").json()["events"]]
+    assert "fan_detection_started" in kinds
+
+
+def test_detection_finds_a_connected_fan_again(env):
+    env.login()
+    env.tick()
+    assert detect(env, "fan1").status_code == 200
+    for _ in range(3):
+        env.tick()
+    f = fan(env.state(), "fan1")
+    assert f["detected_mode"] == "pwm" and f["rpm"]["value"] == 1500
+
+
+def test_detection_rejected_without_sending(env):
+    env.login()
+    env.tick()
+    assert detect(env, "fan2", headers={}).status_code == 403  # no CSRF token
+    r = detect(env, "fan2", revision=env.revision() + 1)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "revision_conflict"
+    activate(env)
+    r = detect(env, "fan1")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "fan_in_use"
+    assert detect(env, "fan7").status_code == 404
+    assert mode_frames(env) == []
+
+
+def test_detection_resets_the_configured_mode(env):
+    """A later start must not store DC/PWM in the controller again."""
+    env.login()
+    env.tick()
+    activate(env)
+    assert env.apply("fan1", fan_mode="pwm", control_type="fixed", percent=60).status_code == 200
+    assert env.put_fan("fan1", usage="unused").status_code == 200
+    rev = env.revision()
+    r = detect(env, "fan1")
+    assert r.status_code == 200 and r.json()["fan"]["fan_mode"] == "auto"
+    assert r.json()["revision"] == rev + 1 == env.revision()
+
+
+def test_detection_failure_is_reported(env):
+    env.login()
+    env.tick()
+    env.sim.faults.unplugged = True
+    r = detect(env, "fan2")
+    assert r.status_code == 502 and r.json()["error"]["code"] == "detect_failed"
+    assert r.json()["error"]["details"]["uncertain"] is True
+    assert env.state()["connection"] == "disconnected"
+    r = detect(env, "fan2")
+    assert r.status_code == 503 and r.json()["error"]["code"] == "device_unavailable"
+    kinds = [e["kind"] for e in env.client.get("/api/v1/events").json()["events"]]
+    assert "fan_detection_started" not in kinds

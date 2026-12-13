@@ -22,8 +22,10 @@ from ..commander import protocol as p
 from ..commander.hidraw import TransportError
 from ..commander.protocol import Command
 
-# Observed: after SET_FAN_MODE 0 ("off") the mode read-back is 3 (undocumented).
-MODE_OFF_READBACK = 3
+# Observed: SET_FAN_MODE 0 (auto) restarts detection.  The mode reads 3 for about
+# 5-10 s, then the detected mode.  Simulated as a number of mode reads.
+MODE_DETECTING = 3
+DETECTING_READS = 2
 
 
 @dataclass
@@ -34,6 +36,7 @@ class SimFan:
     percent: int | None = 100
     curve: tuple[int, list[tuple[int, int]]] | None = None  # sensor, [(centi °C, rpm)]
     mode: int = 0  # current mode as reported by 0x20
+    detecting_reads: int = 0  # mode reads left until detection is finished
     blocked: bool = False  # fault: rotor blocked -> 0 rpm
     last_rpm: int = 0
 
@@ -110,7 +113,7 @@ class SimulatedCommander:
 
     def _rpm(self, index: int) -> int:
         fan = self.fans[index]
-        if fan.mode not in (1, 2) or fan.blocked:
+        if fan.mode not in (1, 2) or not fan.detected or fan.blocked:
             return 0
         if fan.curve is not None:
             sensor, points = fan.curve
@@ -154,7 +157,13 @@ class SimulatedCommander:
             mv = self.rails_mv[a]
             return self._ok(mv >> 8, mv & 0xFF)
         if cmd == Command.GET_FAN_MODES:
-            return self._ok(*(f.mode for f in self.fans))
+            modes = [f.mode for f in self.fans]
+            for fan in self.fans:
+                if fan.mode == MODE_DETECTING:
+                    fan.detecting_reads -= 1
+                    if fan.detecting_reads <= 0:
+                        fan.mode = fan.detected
+            return self._ok(*modes)
         if cmd == Command.GET_FAN_RPM:
             if a >= p.NUM_FANS:
                 return self._status(0x10)
@@ -182,7 +191,7 @@ class SimulatedCommander:
                 return self._status(0x10)
             fan = self.fans[b]
             if c == 0:
-                fan.mode = MODE_OFF_READBACK
+                fan.mode, fan.detecting_reads = MODE_DETECTING, DETECTING_READS
             elif fan.detected:
                 fan.mode = c
             return self._ok()

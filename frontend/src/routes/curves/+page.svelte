@@ -163,7 +163,10 @@
 								<option value="pwm">PWM</option>
 								<option value="dc">DC</option>
 							</select>
-							{#if fanMode !== 'auto' && liveFan?.detected_mode && fanMode !== liveFan.detected_mode}
+							{#if fanMode !== 'auto'}
+							<p class="text-warning text-xs" data-testid="mode-stored">{t('ctl.fanModeStored')}</p>
+						{/if}
+						{#if fanMode !== 'auto' && liveFan?.detected_mode && fanMode !== liveFan.detected_mode}
 								<p class="text-warning text-xs">{t('ctl.fanModeNote')}</p>
 							{/if}
 						</div>

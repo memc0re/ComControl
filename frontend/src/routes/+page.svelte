@@ -8,6 +8,7 @@
 	import FanSummary from '#lib/components/FanSummary.svelte';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import { api, type Config, type DeviceInfo, type Measurement } from '#lib/api.ts';
+	import { hasMode, inUse, noSpeedSignal } from '#lib/fans.ts';
 	import { app, POLL_MS } from '#lib/app.svelte.ts';
 	import { i18n, t, type MessageKey } from '#lib/i18n/index.svelte.ts';
 
@@ -37,9 +38,7 @@
 
 	const live = $derived(app.live);
 	const sensors = $derived(live?.sensors.filter((s) => showUnused || s.usage === 'expected' || s.detected) ?? []);
-	const fans = $derived(
-		live?.fans.filter((f) => showUnused || f.usage === 'expected' || f.detected_mode === 'dc' || f.detected_mode === 'pwm') ?? []
-	);
+	const fans = $derived(live?.fans.filter((f) => showUnused || inUse(f)) ?? []);
 	const noneExpected = $derived(
 		live ? !live.sensors.some((s) => s.usage === 'expected') && !live.fans.some((f) => f.usage === 'expected') : false
 	);
@@ -175,8 +174,8 @@
 					{/if}
 					{#if f.usage === 'expected'}
 						<FanSummary fan={f} config={config?.fans.find((c) => c.id === f.id)} />
-					{:else if f.detected_mode === 'dc' || f.detected_mode === 'pwm'}
-						<p class="text-muted-foreground text-xs">{t('dash.detectedUnused')}</p>
+					{:else if hasMode(f)}
+						<p class="text-muted-foreground text-xs">{t(noSpeedSignal(f) ? 'fan.noSignal' : 'dash.detectedUnused')}</p>
 					{/if}
 				</Card.Content>
 			</Card.Root>

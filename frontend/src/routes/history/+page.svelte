@@ -4,6 +4,7 @@
 	import HistoryChart from '#lib/components/HistoryChart.svelte';
 	import { api, type History } from '#lib/api.ts';
 	import { app } from '#lib/app.svelte.ts';
+	import { inUse } from '#lib/fans.ts';
 	import { i18n, t, type MessageKey } from '#lib/i18n/index.svelte.ts';
 
 	const ranges = { '1h': 3600, '24h': 86400, '7d': 7 * 86400, '30d': 30 * 86400, '365d': 365 * 86400 } as const;
@@ -23,7 +24,7 @@
 		return [
 			...live.sensors.filter((s) => s.usage === 'expected' || s.detected).map((s) => ({ id: s.id, label: named(s.id, s.name) })),
 			...live.fans
-				.filter((f) => f.usage === 'expected' || f.detected_mode === 'dc' || f.detected_mode === 'pwm')
+				.filter((f) => inUse(f))
 				.map((f) => ({ id: f.id, label: named(f.id, f.name) })),
 			...live.rails.map((r) => ({ id: r.id, label: t(`rail.${r.id}` as MessageKey) }))
 		];

@@ -68,6 +68,7 @@ Forwarded headers (`X-Forwarded-For`, …) are never trusted.
 - **History:** per source (sensor, fan, rail) and UTC minute: mean, min, max and count of valid readings; the current minute is written when it is complete. Aggregates, events and ended alarms older than 365 days are deleted; active alarms and the configuration are kept.
 - **Control:** each expected fan has either fixed power (0–100 %) or a hardware curve. Changes are sent only by an explicit *apply* request. The stored configuration changes only after the controller accepted all commands; a failed apply leaves the previous configuration and records the attempt (including whether the hardware may have been changed partially). The controller does not confirm values by read-back, so a successful apply means *transmitted*, not *verified*.
 - **Curves:** 1–6 points, strictly ascending temperatures (0.01 °C resolution), non-decreasing RPM, last point equal to the channel's configured maximum RPM. Shorter curves are padded to six points; the effective curve is returned. Curves that cannot be represented are rejected with a reason.
+- **Connector mode:** `detected_mode` is what the controller reports, not proof of a fan. A DC/PWM mode stored in the controller is reported even for an empty connector, with a valid 0 RPM. `POST /fans/{id}/detect` sets the connector back to automatic detection (mode `0`); the mode then reads `detecting` for about 5–10 s without a speed reading. It is sent only on explicit request and only for `unused` channels (HTTP 409 `fan_in_use` otherwise), and resets the channel's configured mode to `auto` so that a later start does not store DC/PWM again.
 - **Activation:** a channel switched from `unused` to `expected` starts at 100 % fixed power.
 - **Start and reconnect:** after a regular start, stored settings are re-applied once the population has been read (unless a fail-safe reaction is latched). After a lost connection, 100 % is requested for all expected fans first (latched fail-safe); the stored profile is not restored automatically.
 - **Alarms:** over-temperature (expected sensor above its limit; ends 1 K below), sensor failure (expected sensor missing, unreadable or stale), fan stall (expected fan with a running request reports three consecutive new valid 0 RPM readings; not for a deliberate 0 %, not for DC fans below their start threshold, missing readings do not count), missing fan and controller error. One record per active alarm and source; repeated detection creates no duplicates. Acknowledging does not end an alarm.
@@ -89,6 +90,7 @@ The OpenAPI document is served at `/api/v1/openapi.json` (interactive docs at `/
 | `GET /config` | Configuration and revision |
 | `PUT /fans/{id}` | Name, usage, maximum RPM, DC start threshold |
 | `POST /fans/{id}/apply` | Apply fan mode and fixed power or curve |
+| `POST /fans/{id}/detect` | Restart the controller's automatic detection of an unused connector |
 | `PUT /sensors/{id}` | Name, usage, temperature alarm limit |
 | `POST /curves/check` | Validate a curve and show its effective form |
 | `GET /alarms?state=active\|all`, `POST /alarms/{id}/acknowledge` | Alarms |

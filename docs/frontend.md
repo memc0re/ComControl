@@ -39,6 +39,7 @@ These tests never use real hardware. They do not replace the hardware acceptance
 
 - All texts live in `src/lib/i18n/en.ts` and `src/lib/i18n/de.ts`; both must be complete (type check plus `tests/unit/i18n.test.ts`). The API returns error codes; the UI translates them.
 - States are always shown with text and an icon, never by colour alone.
+- The dashboard and the history selection hide a fan channel that is not configured as expected if the controller reports DC/PWM but 0 RPM (`src/lib/fans.ts`): a mode stored in the controller is reported even without a fan. This also hides a connected, unconfigured fan that stands still. Such channels remain visible under “Channels” and with “Show unused channels”; expected channels are never hidden.
 - Only the language and colour scheme are stored in the browser (`localStorage`); credentials and session tokens are not.
 
 ## Hardware acceptance test

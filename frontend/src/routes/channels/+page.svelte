@@ -6,9 +6,10 @@
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
-	import { api, type Config, type FanConfig, type SensorConfig } from '#lib/api.ts';
+	import { api, type Config, type FanConfig, type FanState, type SensorConfig } from '#lib/api.ts';
 	import { app } from '#lib/app.svelte.ts';
-	import { i18n, t } from '#lib/i18n/index.svelte.ts';
+	import { noSpeedSignal } from '#lib/fans.ts';
+	import { i18n, t, type MessageKey } from '#lib/i18n/index.svelte.ts';
 
 	let config = $state<Config | null>(null);
 	let loadError = $state<unknown>(null);
@@ -74,6 +75,31 @@
 		}
 	}
 
+	async function detectFan(id: string) {
+		if (!config) return;
+		busy = id;
+		errors[id] = null;
+		messages[id] = '';
+		try {
+			const res = await api.detectFan(id, config.revision);
+			// keep unsaved edits of this and other channels
+			config = { ...config, revision: res.revision, fans: config.fans.map((f) => (f.id === id ? res.fan : f)) };
+			messages[id] = t('ch.detectStarted');
+			void app.refresh();
+		} catch (err) {
+			errors[id] = err;
+		} finally {
+			busy = null;
+		}
+	}
+
+	function modeText(f: FanState): string {
+		if (f.detected_mode === null) return '–';
+		if (f.detected_mode === 'unknown') return t('mode.unknown', { raw: f.detected_mode_raw });
+		const mode = t(`mode.${f.detected_mode}` as MessageKey);
+		return noSpeedSignal(f) ? `${mode} – ${t('fan.noSignal')}` : mode;
+	}
+
 	async function saveSensor(id: string) {
 		if (!config) return;
 		const e = sensorEdit[id];
@@ -118,7 +144,7 @@
 					<Card.Description class="flex flex-wrap gap-3">
 						{#if lf}
 							<StatusBadge status={lf.status} />
-							<span>{lf.detected_mode === 'dc' || lf.detected_mode === 'pwm' ? `${t('ch.detected')}: ${lf.detected_mode.toUpperCase()}` : t('ch.notDetected')}</span>
+							<span data-testid="mode">{t('fan.mode')}: {modeText(lf)}</span>
 						{/if}
 					</Card.Description>
 				</Card.Header>
@@ -148,6 +174,17 @@
 						<ErrorAlert error={errors[f.id]} />
 						{#if messages[f.id]}<p class="text-sm" role="status">{messages[f.id]}</p>{/if}
 						<Button type="submit" disabled={busy !== null}>{t('ch.save')}</Button>
+						{#if f.usage === 'unused'}
+							<div class="grid gap-1">
+								<Button
+									type="button"
+									variant="outline"
+									disabled={busy !== null || lf?.detected_mode === 'detecting' || app.live?.connection !== 'connected'}
+									aria-describedby="{f.id}-detect-hint"
+									onclick={() => void detectFan(f.id)}>{t('ch.detect')}</Button>
+								<p id="{f.id}-detect-hint" class="text-muted-foreground text-xs">{t('ch.detectHint')}</p>
+							</div>
+						{/if}
 					</form>
 				</Card.Content>
 			</Card.Root>

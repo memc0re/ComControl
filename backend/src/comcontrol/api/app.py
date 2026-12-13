@@ -342,6 +342,12 @@ async def apply_fan(fan_id: str, body: m.FanControlApply, _: SessionDep, rt: Run
     return m.FanUpdateResponse(revision=result.revision, fan=_fan_out(result.config), outcome=_outcome(result.outcome))
 
 
+@api.post("/fans/{fan_id}/detect", response_model=m.FanUpdateResponse)
+async def detect_fan(fan_id: str, body: m.FanDetect, _: SessionDep, rt: RuntimeDep) -> m.FanUpdateResponse:
+    result = await rt.restart_fan_detection(_fan_port(fan_id), body.revision)
+    return m.FanUpdateResponse(revision=result.revision, fan=_fan_out(result.config), outcome=_outcome(result.outcome))
+
+
 @api.put("/sensors/{sensor_id}", response_model=m.SensorUpdateResponse)
 async def update_sensor(
     sensor_id: str, body: m.SensorSettingsUpdate, _: SessionDep, rt: RuntimeDep
@@ -502,6 +508,8 @@ def _simulator_router() -> APIRouter:
             sim.sensors[_sensor_port(sid) - 1].connected = connected
         for fid, blocked in body.fans_blocked.items():
             sim.fans[_fan_port(fid) - 1].blocked = blocked
+        for fid, mode in body.fans_stored_mode.items():
+            sim.fans[_fan_port(fid) - 1].mode = {"dc": 1, "pwm": 2}[mode]
         if body.unplugged is not None:
             sim.faults.unplugged = body.unplugged
         return Response(status_code=204)

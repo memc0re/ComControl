@@ -121,7 +121,7 @@ class FanState(BaseModel):
     name: str
     usage: Usage
     status: ChannelStatus
-    detected_mode: Literal["disconnected", "dc", "pwm", "unknown"] | None
+    detected_mode: Literal["disconnected", "dc", "pwm", "detecting", "unknown"] | None
     detected_mode_raw: int | None
     rpm: Measurement
     last_command: LastCommand | None
@@ -197,6 +197,10 @@ class FanControlApply(Strict):
     percent: Annotated[int, Field(ge=0, le=100)] | None = None
     curve_sensor: Annotated[str, Field(pattern=r"^temp[1-4]$")] | None = None
     curve_points: Annotated[list[CurvePoint], Field(min_length=1, max_length=6)] | None = None
+
+
+class FanDetect(Strict):
+    revision: int
 
 
 class CommandOutcomeOut(BaseModel):
@@ -292,4 +296,6 @@ class SimulatorControl(Strict):
     sensor_temperatures: dict[str, Annotated[float, Field(ge=-20, le=150)]] = {}
     sensors_connected: dict[str, bool] = {}
     fans_blocked: dict[str, bool] = {}
+    # mode stored in the controller, reported regardless of a connected fan
+    fans_stored_mode: dict[str, Literal["dc", "pwm"]] = {}
     unplugged: bool | None = None

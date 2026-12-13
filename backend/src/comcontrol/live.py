@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from .db import Database
-from .hardware.adapter import RAILS, PollResult, ValueRead
+from .hardware.adapter import MODE_DETECTING, RAILS, PollResult, ValueRead
 
 
 @dataclass
@@ -80,6 +80,11 @@ class LiveState:
             reading.update(poll.rails[i], True, mono, wall)
         self.fan_modes = list(poll.fan_modes)
         self.fan_modes_raw = list(poll.fan_modes_raw)
+
+    def mark_detecting(self, index: int) -> None:
+        """Detection was just started: the previous mode and speed are void."""
+        self.fans[index] = Reading(present=False)
+        self.fan_modes[index], self.fan_modes_raw[index] = "detecting", MODE_DETECTING
 
     def inventory_age(self, now_mono: float) -> float | None:
         return None if self.inventory_mono is None else now_mono - self.inventory_mono

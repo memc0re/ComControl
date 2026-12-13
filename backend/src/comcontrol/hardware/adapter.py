@@ -125,6 +125,10 @@ class SimulatorConnector:
         return self.sim
 
 
+# Read-back of 0x20 while the controller detects a connector (docs/protocol.md).
+MODE_DETECTING = 3
+
+
 # --- results -------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -145,7 +149,7 @@ class ValueRead:
 @dataclass
 class PollResult:
     sensors_connected: list[bool]
-    fan_modes: list[str]          # disconnected | dc | pwm | unknown
+    fan_modes: list[str]          # disconnected | dc | pwm | detecting | unknown
     fan_modes_raw: list[int]
     temperatures: list[ValueRead | None]  # None = sensor not connected, not read
     rpms: list[ValueRead | None]          # None = no fan detected, not read
@@ -165,6 +169,8 @@ class CommandOutcome:
 
 
 def _mode_name(raw: int) -> str:
+    if raw == MODE_DETECTING:
+        return "detecting"
     try:
         return {FanMode.DISCONNECTED: "disconnected", FanMode.DC: "dc", FanMode.PWM: "pwm"}[
             FanMode(raw)
@@ -290,7 +296,19 @@ class HardwareAdapter:
         else:
             sensor, points = curve  # type: ignore[misc]
             plan.append(("set_curve", lambda: dev.set_curve(fan, sensor, points)))
+        return self._run(plan)
 
+    def detect_fan(self, fan: int) -> CommandOutcome:
+        """Set the connector to mode 0 (auto): the controller detects it again.
+
+        This drops a DC/PWM mode stored in the controller, which otherwise is
+        reported even without a fan.
+        """
+        dev = self._require()
+        return self._run([("set_mode", lambda: dev.set_fan_mode(fan, FanMode.DISCONNECTED))])
+
+    def _run(self, plan: list[tuple[str, object]]) -> CommandOutcome:
+        """Send the commands in order; stop at the first failure."""
         outcome = CommandOutcome()
         for name, call in plan:
             try:

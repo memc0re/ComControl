@@ -47,6 +47,21 @@ test('stale revision from another window gives a conflict', async ({ page, brows
 test('fixed power and curve editing', async ({ page }) => {
 	await login(page);
 	await setLanguage(page, 'en');
+	await page.goto('/channels');
+	await expect(page.getByTestId('ch-fan1').getByRole('button', { name: 'Save' })).toBeVisible();
+	// detection is offered for unused connectors only
+	await expect(page.getByTestId('ch-fan1').getByRole('button', { name: 'Detect automatically' })).toHaveCount(0);
+	await page.goto('/curves');
+	await page.locator('#fan-mode').selectOption('pwm');
+	await expect(page.getByTestId('mode-stored')).toBeVisible();
+	await page.locator('#fan-mode').selectOption('auto');
+	await expect(page.getByTestId('mode-stored')).toHaveCount(0);
+	// deliberately stopped: an expected fan stays on the dashboard at 0 RPM
+	await page.locator('#percent').fill('0');
+	await page.getByTestId('apply').click();
+	await expect(page.getByTestId('apply-ok')).toBeVisible();
+	await page.goto('/');
+	await expect(page.getByTestId('fan-fan1').getByTestId('rpm-value')).toHaveText('0 RPM');
 	await page.goto('/curves');
 	await page.locator('#percent').fill('40');
 	await page.getByTestId('apply').click();

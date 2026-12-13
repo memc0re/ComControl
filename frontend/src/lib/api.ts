@@ -48,7 +48,7 @@ export interface FanState {
 	name: string;
 	usage: Usage;
 	status: ChannelStatus;
-	detected_mode: 'disconnected' | 'dc' | 'pwm' | 'unknown' | null;
+	detected_mode: 'disconnected' | 'dc' | 'pwm' | 'detecting' | 'unknown' | null;
 	detected_mode_raw: number | null;
 	rpm: Measurement;
 	last_command: LastCommand | null;
@@ -237,6 +237,8 @@ export const api = {
 		request<FanUpdate>('PUT', `/fans/${id}`, body),
 	applyFan: (id: string, body: Record<string, unknown>) =>
 		request<FanUpdate>('POST', `/fans/${id}/apply`, body),
+	detectFan: (id: string, revision: number) =>
+		request<FanUpdate>('POST', `/fans/${id}/detect`, { revision }),
 	updateSensor: (id: string, body: Record<string, unknown>) =>
 		request<{ revision: number; sensor: SensorConfig }>('PUT', `/sensors/${id}`, body),
 	checkCurve: (max_rpm: number | null, curve_points: CurvePoint[]) =>

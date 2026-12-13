@@ -200,6 +200,18 @@ class Runtime:
         return True
 
     # --- sending -----------------------------------------------------------
+    async def _transmit(self, call: Callable[[], CommandOutcome]) -> CommandOutcome:
+        """Run one write sequence on the hardware worker; never raises for I/O errors."""
+        try:
+            outcome = await self.worker.run(call, timeout=self.settings.hardware_timeout)
+        except ConnectionLost:
+            outcome = CommandOutcome(ok=False, error="device_unavailable")
+        except HardwareTimeout:
+            outcome = CommandOutcome(ok=False, uncertain=True, error="hardware_timeout")
+        if not self.adapter.connected and self.connection.state == "connected":
+            self._set_disconnected("device_io_error", "connection lost while sending", {})
+        return outcome
+
     async def _send(self, port: int, *, mode: str | None, percent: int | None = None,
                     curve: tuple[int, list[tuple[float, int]]] | None = None,
                     reason: str) -> CommandOutcome:
@@ -209,17 +221,9 @@ class Runtime:
         else:
             assert curve is not None
             command.update(type="curve", sensor=curve[0] + 1, points=[list(p) for p in curve[1]])
-        try:
-            outcome = await self.worker.run(
-                lambda: self.adapter.apply_fan(port - 1, mode=mode, percent=percent, curve=curve),
-                timeout=self.settings.hardware_timeout,
-            )
-        except ConnectionLost:
-            outcome = CommandOutcome(ok=False, error="device_unavailable")
-        except HardwareTimeout:
-            outcome = CommandOutcome(ok=False, uncertain=True, error="hardware_timeout")
-        if not self.adapter.connected and self.connection.state == "connected":
-            self._set_disconnected("device_io_error", "connection lost while sending", {})
+        outcome = await self._transmit(
+            lambda: self.adapter.apply_fan(port - 1, mode=mode, percent=percent, curve=curve)
+        )
         self.store.record_command(port, command, outcome.ok, outcome.uncertain, outcome.error)
         if outcome.ok:
             log.info("fan %d: sent %s (%s)", port, command.get("type"), reason)
@@ -351,6 +355,34 @@ class Runtime:
                     outcome = CommandOutcome(ok=False, error="device_unavailable"
                                              if not self.adapter.connected else "fan_not_detected")
             return ApplyResult(rev, new, outcome)
+
+    async def restart_fan_detection(self, port: int, revision: int) -> ApplyResult:
+        """Let the controller detect an unused connector again (mode 0).
+
+        Only for unused channels: there is no reading while detection runs, so
+        an expected fan would be reported as missing.
+        """
+        async with self.config_lock:
+            current = self.store.fan(port)
+            if self.store.revision() != revision:
+                raise RevisionConflict(self.store.revision())
+            if current.usage != "unused":
+                raise ControlError("fan_in_use", status=409)
+            self._require_device()
+            outcome = await self._transmit(lambda: self.adapter.detect_fan(port - 1))
+            if not outcome.ok:
+                raise ControlError(
+                    "detect_failed", status=502, error=outcome.error,
+                    uncertain=outcome.uncertain, steps=outcome.steps,
+                )
+            self.live.mark_detecting(port - 1)
+            if current.fan_mode != "auto":
+                # Otherwise a later start would store DC/PWM in the controller again.
+                current = replace(current, fan_mode="auto")
+                revision = self.store.save_fan(current, revision)
+            self.db.add_event("fan_detection_started", fan=current.id)
+            log.info("fan %d: detection restarted", port)
+            return ApplyResult(revision, current, outcome)
 
     async def update_sensor_settings(
         self, port: int, revision: int, *, name: str, usage: str, alarm_max_c: float | None
