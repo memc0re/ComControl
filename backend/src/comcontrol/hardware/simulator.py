@@ -22,8 +22,8 @@ from ..commander import protocol as p
 from ..commander.hidraw import TransportError
 from ..commander.protocol import Command
 
-# Observed: SET_FAN_MODE 0 (auto) restarts detection.  The mode reads 3 for about
-# 5-10 s, then the detected mode.  Simulated as a number of mode reads.
+# Observed: SET_FAN_MODE 0 (auto) restarts detection.  The mode reads 3 for up to
+# about 20 s, then the detected mode.  Simulated as a number of mode reads.
 MODE_DETECTING = 3
 DETECTING_READS = 2
 

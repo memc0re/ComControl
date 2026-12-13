@@ -48,7 +48,7 @@ All multi-byte values are big endian. Fans (0–5) and sensors (0–3) are **0-b
 Notes:
 
 - A temperature of 0 alone does not prove a missing sensor; `0x10` must be checked as well. The driver never reports disconnected sensors or fans as 0 °C / 0 RPM.
-- `0x20` reports the **stored** mode once a mode has been set explicitly with `0x28` (DC or PWM). Automatic detection is then off: a channel whose DC fan was removed kept reporting DC with a valid speed of 0 RPM, even after the controller had been completely without power (observed). An expected fan that disappears can therefore look like a stalled fan. Setting mode `0` (auto) restores detection.
+- `0x20` reports the **stored** mode once a mode has been set explicitly with `0x28` (DC or PWM). Automatic detection is then off: a channel whose DC fan was removed kept reporting DC with a valid speed of 0 RPM, even after the controller had been completely without power (observed). An expected fan that disappears can therefore look like a stalled fan. The same was observed after setting PWM on a connector that never had a fan attached during the test: PWM with 0 RPM. Setting mode `0` (auto) restores detection.
 - A DC fan at low fixed power can stall (observed: 0 RPM at 35 % and below, running at 50 %), so 0 RPM at a low target is not necessarily a fault.
 - The +3.3 V rail can read far below 3.3 V (observed: a few hundred mV), probably because it is not wired on the device. This is not a device fault.
 
@@ -58,7 +58,7 @@ Notes:
 |---|---|---|
 | `0x23` fixed power | fan, percent (0–100) | observed (0 %, 50 %, 100 %) |
 | `0x25` hardware curve | fan, sensor, 6 × temperature (`u16`, 1/100 °C), 6 × speed (`u16`, RPM) | observed |
-| `0x28` set fan mode | `0x02`, fan, mode (`0` = auto, `1` = DC, `2` = PWM) | observed: the setting is **stored permanently** in the controller and survives a complete power loss. DC/PWM fix the mode and disable detection (PWM on a PWM fan and DC on a DC fan accepted, read-back returns the mode, fixed power is retained). Mode `0` starts detection: `0x20` reads `3` for about 5–10 s, then the detected mode (PWM fan detected as PWM and running again with its previous fixed power; empty channel detected as disconnected). Automatic detection of a DC fan and changing a fan to a mode it was not detected as are **not verified** |
+| `0x28` set fan mode | `0x02`, fan, mode (`0` = auto, `1` = DC, `2` = PWM) | observed: the setting is **stored permanently** in the controller and survives a complete power loss. DC/PWM fix the mode and disable detection (PWM on a PWM fan and DC on a DC fan accepted, read-back returns the mode, fixed power is retained). Mode `0` starts detection: `0x20` reads `3` for a while (observed: up to about 20 s at a 5 s polling interval), then the detected mode (PWM fan detected as PWM and running again with its previous fixed power; empty channel detected as disconnected). Automatic detection of a DC fan and changing a fan to a mode it was not detected as are **not verified** |
 
 A write response contains only the status byte. The controller does **not** confirm a target value and offers no read-back of power or curve. A sent command therefore only counts as "transmitted", not as "confirmed"; its effect shows only in the measured fan speed.
 

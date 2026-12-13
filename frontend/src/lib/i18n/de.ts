@@ -103,7 +103,7 @@ export const de: Record<MessageKey, string> = {
 	'ch.detected': 'Erkannt',
 	'ch.notDetected': 'Nicht erkannt',
 	'ch.detect': 'Automatisch erkennen',
-	'ch.detectHint': 'Verwirft die im Controller gespeicherte Betriebsart (DC/PWM) und lässt ihn den Anschluss neu erkennen. Dauert etwa 5–10 s; ein angeschlossener Lüfter kann dabei kurz langsamer werden.',
+	'ch.detectHint': 'Verwirft die im Controller gespeicherte Betriebsart (DC/PWM) und lässt ihn den Anschluss neu erkennen. Dauert bis zu etwa 20 s; ein angeschlossener Lüfter kann dabei kurz langsamer werden.',
 	'ch.detectStarted': 'Erkennung gestartet.',
 	'ch.activationSent': 'Aktiviert: 100 % übertragen.',
 	'ch.activationNotSent': 'Aktiviert, aber 100 % konnten nicht übertragen werden ({e}).',

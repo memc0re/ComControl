@@ -102,7 +102,7 @@ export const en = {
 	'ch.detected': 'Detected',
 	'ch.notDetected': 'Not detected',
 	'ch.detect': 'Detect automatically',
-	'ch.detectHint': 'Discards the mode (DC/PWM) stored in the controller and lets it detect the connector again. Takes about 5–10 s; a connected fan may slow down briefly.',
+	'ch.detectHint': 'Discards the mode (DC/PWM) stored in the controller and lets it detect the connector again. Takes up to about 20 s; a connected fan may slow down briefly.',
 	'ch.detectStarted': 'Detection started.',
 	'ch.activationSent': 'Activated: 100 % transmitted.',
 	'ch.activationNotSent': 'Activated, but 100 % could not be transmitted ({e}).',
