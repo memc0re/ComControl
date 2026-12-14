@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass, field
 
 from ..commander import protocol as p
-from ..commander.hidraw import TransportError
+from ..commander.hidraw import ResponseTimeout, TransportError
 from ..commander.protocol import Command
 
 # Observed: SET_FAN_MODE 0 (auto) restarts detection.  The mode reads 3 for up to
@@ -53,6 +53,7 @@ class SimSensor:
 @dataclass
 class SimFaults:
     unplugged: bool = False        # every exchange fails like a removed device
+    lost_responses: int = 0        # next N requests are not answered
     corrupt_responses: int = 0     # next N responses have a wrong length
     status_error_reads: int = 0    # next N temperature reads answer with status 0x10
 
@@ -87,6 +88,9 @@ class SimulatedCommander:
                 raise ValueError("frame must be 64 bytes")
             self.sent.append(bytes(frame))
             response = self._handle(frame)
+            if self.faults.lost_responses > 0:
+                self.faults.lost_responses -= 1
+                raise ResponseTimeout("timeout waiting for response (simulated)")
             if self.faults.corrupt_responses > 0:
                 self.faults.corrupt_responses -= 1
                 return response[:-1]

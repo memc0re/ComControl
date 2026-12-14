@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from . import protocol as p
+from .hidraw import ResponseTimeout
 from .protocol import Command, FanMode
 
 
@@ -14,6 +15,7 @@ class Transport(Protocol):
     def exchange(self, frame: bytes) -> bytes: ...
 
 
+log = logging.getLogger("comcontrol.commander")
 _raw_log = logging.getLogger("comcontrol.commander.raw")
 
 
@@ -40,12 +42,25 @@ class LoggingTransport:
 class CommanderPro:
     def __init__(self, transport: Transport) -> None:
         self._t = transport
+        # How many more unanswered read requests may be repeated.  The caller
+        # sets it per poll, so that a silent controller is still given up soon.
+        self.read_retries = 0
 
     def _call(self, command: Command, data: Sequence[int] = ()) -> bytes:
-        response = self._t.exchange(p.build_frame(command, data))
+        """A read request.  It changes nothing, so it can be sent twice."""
+        frame = p.build_frame(command, data)
+        try:
+            response = self._t.exchange(frame)
+        except ResponseTimeout:
+            if self.read_retries <= 0:
+                raise
+            self.read_retries -= 1
+            log.warning("no answer to %s, asking once more", command.name)
+            response = self._t.exchange(frame)
         return p.check_response(command, response)
 
     def _send(self, command: Command, frame: bytes) -> bytes:
+        """A write command; never repeated, it may have taken effect."""
         return p.check_response(command, self._t.exchange(frame))
 
     # --- read-only ---------------------------------------------------

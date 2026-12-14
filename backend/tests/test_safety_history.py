@@ -165,6 +165,21 @@ def test_failsafe_not_deliverable_is_reported(env):
     assert fan(env.state(), "fan1")["failsafe"]["delivered"] is True
 
 
+def test_single_missing_answer_triggers_no_alarm_and_no_failsafe(env):
+    ready(env)
+    setup_fan(env, control_type="fixed", percent=30)
+    env.sim.faults.lost_responses = 1
+    env.tick()
+    assert env.sim.faults.lost_responses == 0 and alarms(env, "all") == []
+    assert fan(env.state(), "fan1")["failsafe"] is None and env.sim.fans[0].percent == 30
+    # a controller that stays silent still causes the full reaction
+    env.sim.faults.lost_responses = 2
+    env.tick()
+    assert [x["details"]["code"] for x in alarms(env)] == ["device_io_error"]
+    env.tick()
+    assert fan(env.state(), "fan1")["failsafe"]["reason"] == "reconnect" and env.sim.fans[0].percent == 100
+
+
 def test_connection_loss_marks_failsafe_undeliverable_and_alarms(env):
     ready(env)
     setup_fan(env, control_type="fixed", percent=30)

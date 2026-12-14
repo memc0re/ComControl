@@ -2,6 +2,9 @@
 
 import errno
 import os
+import socket
+import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -261,6 +264,39 @@ def test_unplugged_hidraw_device_is_a_transport_error(monkeypatch):
             t.exchange(bytes(64))
     with pytest.raises(hidraw.TransportError):  # end of file must not loop forever
         t.exchange(bytes(64))
+    t.close()
+
+
+def test_late_answer_is_not_taken_for_the_next_one():
+    """Answers carry no command: a late one would shift all following values."""
+    ours, device_end = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    ours.setblocking(False)
+    t = transport_on(ours.detach())
+
+    def answer(*payloads: bytes) -> None:
+        for payload in payloads:
+            device_end.recv(65)
+            device_end.send(payload)
+
+    def serve() -> None:
+        device_end.recv(65)  # first request: not answered in time
+        device_end.recv(65)  # the repeated request: now both answers arrive
+        device_end.send(b"first")
+        time.sleep(0.05)
+        device_end.send(b"second")
+        answer(b"next", b"after")
+
+    server = threading.Thread(target=serve, daemon=True)
+    server.start()
+    with pytest.raises(hidraw.ResponseTimeout):
+        t.exchange(bytes(64))
+    assert t.exchange(bytes(64)) == b"first"
+    assert t.exchange(bytes(64)) == b"next"
+    started = time.monotonic()
+    assert t.exchange(bytes(64)) == b"after"
+    assert time.monotonic() - started < hidraw.LATE_ANSWER_WAIT  # no permanent delay
+    server.join(5)
+    device_end.close()
     t.close()
 
 

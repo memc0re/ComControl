@@ -125,6 +125,49 @@ def test_unplug_during_poll_disconnects():
     assert exc.value.code == "device_not_found"
 
 
+def test_single_missing_answer_is_asked_for_again():
+    """Seen on a Raspberry Pi 3+: single answers get lost, the controller stays attached."""
+    for position in range(7):  # every request of a poll in this preset
+        sim, ad = connected("minimal")
+        sim.sent.clear()
+        ad.poll()
+        requests = list(sim.sent)
+        assert len(requests) == 7
+        sim.sent.clear()
+        original = sim._handle
+
+        def handle(frame, original=original, sim=sim, position=position):
+            if len(sim.sent) == position + 1:
+                sim.faults.lost_responses = 1
+            return original(frame)
+
+        sim._handle = handle
+        poll = ad.poll()
+        assert ad.connected and poll.temperatures[0].value == 24.0 and poll.rpms[0].value == 1500
+        assert sim.sent == requests[:position + 1] + requests[position:]
+
+
+def test_second_missing_answer_in_a_poll_is_a_lost_connection():
+    sim, ad = connected("minimal")
+    sim.faults.lost_responses = 2
+    with pytest.raises(ConnectionLost):
+        ad.poll()
+    assert not ad.connected and sim.faults.lost_responses == 0
+    ad.connect()
+    for _ in range(3):  # the allowance is per poll
+        sim.faults.lost_responses = 1
+        ad.poll()
+
+
+def test_unanswered_write_is_never_repeated():
+    sim, ad = connected("minimal")
+    ad.poll()  # leaves its allowance unused
+    sim.sent.clear()
+    sim.faults.lost_responses = 1
+    out = ad.apply_fan(0, mode=None, percent=40)
+    assert not out.ok and out.uncertain and len(sim.sent) == 1 and not ad.connected
+
+
 def test_unplug_during_write_is_uncertain():
     sim, ad = connected("minimal")
     sim.faults.unplugged = True

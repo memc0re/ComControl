@@ -19,6 +19,8 @@ from .protocol import REPORT_LENGTH, RESPONSE_LENGTH
 VENDOR_ID = 0x1B1C
 PRODUCT_ID = 0x0C10
 DEFAULT_TIMEOUT = 1.0
+# After a missing answer: how long to wait for it behind the next answer.
+LATE_ANSWER_WAIT = 0.2
 
 _SYSFS = Path("/sys/class/hidraw")
 # Directory holding the hidraw device nodes.  A container may see the host's
@@ -32,6 +34,10 @@ _SERIAL = re.compile(r"^[!-~]([ -~]{0,62}[!-~])?$")
 
 class TransportError(Exception):
     """I/O failure or timeout while talking to the device."""
+
+
+class ResponseTimeout(TransportError):
+    """The request was written, but no answer arrived in time."""
 
 
 @dataclass(frozen=True)
@@ -135,6 +141,8 @@ class HidrawTransport:
     (the backend and `commander-probe`) never interleave requests.
     """
 
+    _answer_missing = False  # the previous request was not answered in time
+
     def __init__(self, entry: DeviceEntry, timeout: float = DEFAULT_TIMEOUT) -> None:
         # Re-verify identity right before opening: the node number can change.
         if entry not in find_devices():
@@ -165,8 +173,8 @@ class HidrawTransport:
     def __exit__(self, *exc: object) -> None:
         self.close()
 
-    def _drain(self) -> None:
-        while self._fd is not None and select.select([self._fd], [], [], 0)[0]:
+    def _drain(self, wait: float = 0) -> None:
+        while self._fd is not None and select.select([self._fd], [], [], wait)[0]:
             try:
                 if not os.read(self._fd, 64):
                     raise TransportError("device is gone")
@@ -187,10 +195,18 @@ class HidrawTransport:
             while True:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0 or not select.select([self._fd], [], [], remaining)[0]:
-                    raise TransportError("timeout waiting for response")
+                    self._answer_missing = True
+                    raise ResponseTimeout("timeout waiting for response")
                 try:
-                    return os.read(self._fd, 64)
+                    response = os.read(self._fd, 64)
                 except BlockingIOError:
                     continue
+                if self._answer_missing:
+                    # Answers carry no command.  If the missing one was only
+                    # late, another one follows; it must not be taken for the
+                    # answer to the next request.
+                    self._drain(LATE_ANSWER_WAIT)
+                    self._answer_missing = False
+                return response
         except OSError as exc:
             raise TransportError(f"I/O error: {exc.strerror}") from exc
