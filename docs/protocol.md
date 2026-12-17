@@ -16,7 +16,7 @@ Verification was done on a partially populated setup (one PWM fan, one temperatu
 | Response | Input report, 16 bytes. Byte 0 = status, payload from byte 1 | observed |
 | Matching | The response contains **no command echo**. Responses are matched to requests by order only: exactly one request, then exactly one response. Stale reports are discarded before each request; access must be serialized. | observed |
 | Timeout | The driver waits at most 1 s for a response, otherwise it reports an error | driver choice |
-| Missing response | On a Raspberry Pi 3+ a single response was missing about every 18 minutes while the device stayed attached. While polling, one unanswered **read** request per cycle is sent again. Because responses carry no command, the driver then waits another 0.2 s for a late first response and discards it. Writes are never repeated. | loss observed; repetition is a driver choice |
+| Missing response | On a Raspberry Pi 3+ a single response was missing about every 18 minutes while the device stayed attached. Sometimes the response to the repeated request was missing as well. While polling, an unanswered **read** request is sent again, at most twice per cycle (also twice the same request). Because responses carry no command, the driver then waits another 0.2 s for a late first response, discards it and logs that. Writes are never repeated. | loss observed; repetition is a driver choice |
 
 ### Status byte
 

@@ -7,6 +7,7 @@ Only the Commander PRO (USB 1b1c:0c10) is ever opened.  Other Corsair devices
 from __future__ import annotations
 
 import fcntl
+import logging
 import os
 import re
 import select
@@ -15,6 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .protocol import REPORT_LENGTH, RESPONSE_LENGTH
+
+log = logging.getLogger("comcontrol.commander")
 
 VENDOR_ID = 0x1B1C
 PRODUCT_ID = 0x0C10
@@ -173,13 +176,17 @@ class HidrawTransport:
     def __exit__(self, *exc: object) -> None:
         self.close()
 
-    def _drain(self, wait: float = 0) -> None:
+    def _drain(self, wait: float = 0) -> int:
+        """Discard waiting reports; returns how many."""
+        discarded = 0
         while self._fd is not None and select.select([self._fd], [], [], wait)[0]:
             try:
                 if not os.read(self._fd, 64):
                     raise TransportError("device is gone")
             except BlockingIOError:
-                return
+                break
+            discarded += 1
+        return discarded
 
     def exchange(self, frame: bytes) -> bytes:
         if self._fd is None:
@@ -189,7 +196,8 @@ class HidrawTransport:
         try:
             # Stale reports must not be mistaken for the answer.  This read is
             # also the first call to fail (EIO) after the device was unplugged.
-            self._drain()
+            if self._drain() and self._answer_missing:
+                log.warning("a late answer arrived and was discarded")
             os.write(self._fd, b"\x00" + frame)  # leading 0 = "no report id"
             deadline = time.monotonic() + self.timeout
             while True:
@@ -205,7 +213,8 @@ class HidrawTransport:
                     # Answers carry no command.  If the missing one was only
                     # late, another one follows; it must not be taken for the
                     # answer to the next request.
-                    self._drain(LATE_ANSWER_WAIT)
+                    if self._drain(LATE_ANSWER_WAIT):
+                        log.warning("a late answer arrived and was discarded")
                     self._answer_missing = False
                 return response
         except OSError as exc:

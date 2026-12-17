@@ -49,14 +49,15 @@ class CommanderPro:
     def _call(self, command: Command, data: Sequence[int] = ()) -> bytes:
         """A read request.  It changes nothing, so it can be sent twice."""
         frame = p.build_frame(command, data)
-        try:
-            response = self._t.exchange(frame)
-        except ResponseTimeout:
-            if self.read_retries <= 0:
-                raise
-            self.read_retries -= 1
-            log.warning("no answer to %s, asking once more", command.name)
-            response = self._t.exchange(frame)
+        while True:
+            try:
+                response = self._t.exchange(frame)
+                break
+            except ResponseTimeout:
+                if self.read_retries <= 0:
+                    raise
+                self.read_retries -= 1
+                log.warning("no answer to %s, asking once more", command.name)
         return p.check_response(command, response)
 
     def _send(self, command: Command, frame: bytes) -> bytes:

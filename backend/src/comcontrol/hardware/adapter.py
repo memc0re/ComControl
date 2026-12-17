@@ -292,11 +292,12 @@ class HardwareAdapter:
         """Read population, temperatures, fan speeds and rails.
 
         Per-value device/protocol errors are reported per value.  A failing
-        population read or any transport error aborts the poll.  Only a single
-        missing answer per poll is tolerated: the request is repeated once.
+        population read or any transport error aborts the poll.  Up to two
+        missing answers per poll are tolerated, also for the same request: it
+        is sent again.  This keeps the poll within the hardware time limit.
         """
         dev = self._require()
-        dev.read_retries = 1
+        dev.read_retries = 2
         try:
             connected = dev.temp_connected()
             modes = dev.fan_modes()

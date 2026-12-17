@@ -267,7 +267,7 @@ def test_unplugged_hidraw_device_is_a_transport_error(monkeypatch):
     t.close()
 
 
-def test_late_answer_is_not_taken_for_the_next_one():
+def test_late_answer_is_not_taken_for_the_next_one(caplog):
     """Answers carry no command: a late one would shift all following values."""
     ours, device_end = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
     ours.setblocking(False)
@@ -290,7 +290,9 @@ def test_late_answer_is_not_taken_for_the_next_one():
     server.start()
     with pytest.raises(hidraw.ResponseTimeout):
         t.exchange(bytes(64))
-    assert t.exchange(bytes(64)) == b"first"
+    with caplog.at_level("WARNING", logger="comcontrol.commander"):
+        assert t.exchange(bytes(64)) == b"first"
+    assert "late answer" in caplog.text
     assert t.exchange(bytes(64)) == b"next"
     started = time.monotonic()
     assert t.exchange(bytes(64)) == b"after"

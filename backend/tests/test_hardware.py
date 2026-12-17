@@ -147,15 +147,41 @@ def test_single_missing_answer_is_asked_for_again():
         assert sim.sent == requests[:position + 1] + requests[position:]
 
 
-def test_second_missing_answer_in_a_poll_is_a_lost_connection():
+def test_unanswered_repetition_is_asked_for_again():
+    """Seen on a Raspberry Pi 3+: after a lost answer the next one is lost more often."""
     sim, ad = connected("minimal")
+    sim.sent.clear()
     sim.faults.lost_responses = 2
+    poll = ad.poll()
+    assert ad.connected and poll.rpms[0].value == 1500
+    assert [f[0] for f in sim.sent[:3]] == [sim.sent[0][0]] * 3  # same request three times
+
+
+def test_two_missing_answers_in_different_requests_are_tolerated():
+    sim, ad = connected("minimal")
+    sim.sent.clear()
+    original = sim._handle
+
+    def handle(frame):
+        if len(sim.sent) in (1, 4):  # the first and the third request of the poll
+            sim.faults.lost_responses = 1
+        return original(frame)
+
+    sim._handle = handle
+    poll = ad.poll()
+    assert ad.connected and len(sim.sent) == 9 and sim.sent[0] == sim.sent[1] and sim.sent[3] == sim.sent[4]
+    assert poll.temperatures[0].value == 24.0 and poll.rpms[0].value == 1500
+
+
+def test_third_missing_answer_in_a_poll_is_a_lost_connection():
+    sim, ad = connected("minimal")
+    sim.faults.lost_responses = 3
     with pytest.raises(ConnectionLost):
         ad.poll()
     assert not ad.connected and sim.faults.lost_responses == 0
     ad.connect()
     for _ in range(3):  # the allowance is per poll
-        sim.faults.lost_responses = 1
+        sim.faults.lost_responses = 2
         ad.poll()
 
 
