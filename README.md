@@ -1,5 +1,13 @@
 # ComControl
 
+[![Docker Image CI](https://github.com/memc0re/ComControl/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/memc0re/ComControl/actions/workflows/docker-publish.yml)
+[![Latest release](https://img.shields.io/github/v/release/memc0re/ComControl?sort=semver)](https://github.com/memc0re/ComControl/releases/latest)
+[![Container image](https://img.shields.io/badge/image-ghcr.io%2Fmemc0re%2Fcomcontrol-blue?logo=docker&logoColor=white)](https://github.com/memc0re/ComControl/pkgs/container/comcontrol)
+[![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+[![Python ≥ 3.11](https://img.shields.io/badge/python-%E2%89%A5%203.11-3776AB?logo=python&logoColor=white)](backend/pyproject.toml)
+[![Platform: Linux](https://img.shields.io/badge/platform-Linux-FCC624?logo=linux&logoColor=black)](#requirements)
+[![Status: in development](https://img.shields.io/badge/status-in%20development-orange)](#project-status)
+
 Web interface for monitoring and controlling the fans of a server rack through a USB-connected **Corsair iCUE Commander PRO**.
 
 > [!WARNING]
