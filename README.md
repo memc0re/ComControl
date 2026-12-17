@@ -1,6 +1,6 @@
 # ComControl
 
-[![Tests](https://github.com/memc0re/ComControl/actions/workflows/tests.yml/badge.svg)](https://github.com/memc0re/ComControl/actions/workflows/tests.yml)
+[![Tests](https://github.com/memc0re/ComControl/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/memc0re/ComControl/actions/workflows/tests.yml)
 [![Docker Image CI](https://github.com/memc0re/ComControl/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/memc0re/ComControl/actions/workflows/docker-publish.yml)
 [![Latest release](https://img.shields.io/github/v/release/memc0re/ComControl?sort=semver)](https://github.com/memc0re/ComControl/releases/latest)
 [![Container image](https://img.shields.io/badge/image-ghcr.io%2Fmemc0re%2Fcomcontrol-blue?logo=docker&logoColor=white)](https://github.com/memc0re/ComControl/pkgs/container/comcontrol)
